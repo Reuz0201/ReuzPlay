@@ -251,6 +251,7 @@ export function Onboarding({
       <TruckScreen
         frame={demo.frame}
         ready={demo.ready}
+        unloaded={demo.unloaded}
         pose={finishing ? 'dive' : POSES[step]}
         glow={glow}
         banner={banner}

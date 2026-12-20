@@ -305,7 +305,7 @@ function Room({
       style={{ '--section-glow': SECTION_GLOW[section] } as CSSProperties}
       onPointerMove={tilt}
     >
-      <TruckScreen frame={demo.frame} ready={demo.ready} pose={pose} glow={glow} banner={banner} scanning={scanning}>
+      <TruckScreen frame={demo.frame} ready={demo.ready} unloaded={demo.unloaded} pose={pose} glow={glow} banner={banner} scanning={scanning}>
         <GlassCursor
           x={cursor?.x ?? 640}
           y={cursor?.y ?? 420}

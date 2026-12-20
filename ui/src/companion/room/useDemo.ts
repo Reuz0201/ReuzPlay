@@ -2,6 +2,9 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { DEMO_CHANNEL, type DemoCommand, type DemoReport } from '../../cabin/demo'
 import { call, windowInFront } from '../bridge'
 
+/** How long the window is away before the demo is let go (ReuzPlay). */
+const UNLOAD_AFTER_MS = 10_000
+
 /** A box on the screen, in its own pixels (1280x720). */
 export interface Rect {
   x: number
@@ -25,12 +28,16 @@ export function useDemo(): {
   route: string
   send(command: DemoCommand): void
   locate(target: string): Promise<Rect | null>
+  /** ReuzPlay: the window away so long the demo is let go (its frame emptied), loaded again as it comes back. */
+  unloaded: boolean
 } {
   const frame = useRef<HTMLIFrameElement>(null)
   const [ready, setReady] = useState(false)
   const [route, setRoute] = useState('home')
   const waiting = useRef(new Map<number, (rect: Rect | null) => void>())
   const nextId = useRef(1)
+  const [away, setAway] = useState(false)
+  const [unloaded, setUnloaded] = useState(false)
 
   useEffect(() => {
     const receive = (event: MessageEvent) => {
@@ -62,6 +69,7 @@ export function useDemo(): {
         const away = !front
         if (!active || away === held) return
         held = away
+        setAway(away)
         document.documentElement.toggleAttribute('data-away', away)
         send({ type: 'away', away })
         call('room_held', { held: away }).catch((error: unknown) => console.error('Not logged', error))
@@ -93,5 +101,18 @@ export function useDemo(): {
       }),
     [send],
   )
-  return { frame, ready, route, send, locate }
+  // ReuzPlay: held still, the demo still ran its scripts (a player's log, 2026-12-20: the companion 1 to 2.5 processor
+  // threads behind the game). Away long enough, it's let go altogether; it loads again as the window comes back.
+  useEffect(() => {
+    if (!away) {
+      setUnloaded(false)
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setUnloaded(true)
+      setReady(false)
+    }, UNLOAD_AFTER_MS)
+    return () => window.clearTimeout(timer)
+  }, [away])
+  return { frame, ready, route, send, locate, unloaded }
 }

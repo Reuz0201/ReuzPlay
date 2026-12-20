@@ -26,9 +26,12 @@ export function TruckScreen({
   glow,
   banner,
   scanning,
+  unloaded,
   children,
 }: {
   frame: RefObject<HTMLIFrameElement | null>
+  /** ReuzPlay: the demo let go while the window is away (`useDemo`): no frame. */
+  unloaded?: boolean
   /** ReuzPlay in it has loaded: it fades in. */
   ready: boolean
   pose: Pose
@@ -46,13 +49,15 @@ export function TruckScreen({
         <div className="ts-bezel">
           <div className="ts-glass">
             <div className="ts-frame">
-              <iframe
-                ref={frame}
-                src="/cabin.html?demo&power"
-                title="ReuzPlay"
-                tabIndex={-1}
-                data-ready={ready || undefined}
-              />
+              {!unloaded && (
+                <iframe
+                  ref={frame}
+                  src="/cabin.html?demo&power"
+                  title="ReuzPlay"
+                  tabIndex={-1}
+                  data-ready={ready || undefined}
+                />
+              )}
               {scanning && <div className="ts-scan" />}
               <BannerView banner={banner} />
               {children}
