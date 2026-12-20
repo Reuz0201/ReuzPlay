@@ -8,6 +8,7 @@ import { CabinApp } from './CabinApp'
 import { installDemo } from './demo'
 import { Recovery } from './shell/Recovery'
 import { useCabin, useLive } from './state/store'
+import { budgetAnimationFrames } from './state/frameBudget'
 import { showTelegram } from './state/telegram'
 import './shell/shell.css'
 import './shell/liquidGlass.css'
@@ -21,6 +22,8 @@ if (import.meta.env.DEV) {
 }
 
 installDemo()
+// ReuzPlay: the page's animation frames at most twice the player's Frame Rate (state/frameBudget.ts).
+budgetAnimationFrames(() => useCabin.getState().frameRate)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

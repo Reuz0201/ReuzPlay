@@ -1003,11 +1003,15 @@ pub fn invalid_state(error: &Error) -> bool {
 fn create_environment(user_data: &Path, autoplay: bool) -> Result<ICoreWebView2Environment, Error> {
     let options = CoreWebView2EnvironmentOptions::default();
     // Chromium throttles or stops rendering for hidden or occluded windows; ours is never shown.
+    // ReuzPlay: `ThrottleMainFrameTo60Hz` (Chromium's), animation frames at half a fast monitor's rate: measured
+    // 2026-12-20 on a 300 Hz monitor, 300 a second without it, 150 with (`--limit-fps`, `--frame-throttle-fps` and
+    // `RenderThrottleFrameRate` did nothing: `the_pages_frame_rate_with_the_arguments_given`).
     // Lite fork: one `--disable-features` list (the last such flag wins in Chromium, so they can't be several), with
     // what an offscreen cab never uses besides: page translation, optimization-hint downloads, casting, autofill.
     let mut arguments = "--disable-features=CalculateNativeWinOcclusion,Translate,OptimizationHints,MediaRouter,\
                          AutofillServerCommunication --disable-background-timer-throttling \
-                         --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"
+                         --disable-renderer-backgrounding --disable-backgrounding-occluded-windows \
+                         --enable-features=ThrottleMainFrameTo60Hz"
         .to_string();
     if autoplay {
         arguments.push_str(" --autoplay-policy=no-user-gesture-required");
@@ -1015,6 +1019,11 @@ fn create_environment(user_data: &Path, autoplay: bool) -> Result<ICoreWebView2E
     // The GPU it draws on (graphics.rs).
     if let Some(gpu) = GPU_ARGUMENT.lock().unwrap_or_else(|e| e.into_inner()).as_deref() {
         arguments = format!("{arguments} {gpu}");
+    }
+    // ReuzPlay: more of Chromium's arguments, for trying them (`REUZPLAY_BROWSER_ARGS`; a test measures the frame rate:
+    // `the_pages_frame_rate_with_the_arguments_given`).
+    if let Some(extra) = std::env::var("REUZPLAY_BROWSER_ARGS").ok().filter(|extra| !extra.trim().is_empty()) {
+        arguments = format!("{arguments} {extra}");
     }
     // SAFETY: the options object is ours and alive; the arguments are a plain string.
     unsafe {
@@ -1131,6 +1140,41 @@ mod tests {
             )
             .unwrap();
         println!("page messages: {:?}\n{state}", view.take_page_messages());
+    }
+
+    /// ReuzPlay: how many animation frames a second a page with a moving box gets offscreen, as the cab's page is
+    /// drawn, with Chromium's arguments in `REUZPLAY_BROWSER_ARGS` (none: as WestPlay runs).
+    #[test]
+    #[ignore = "runs WebView2"]
+    fn the_pages_frame_rate_with_the_arguments_given() {
+        use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+        // SAFETY: COM on this test's own thread, once, before anything uses it.
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap() };
+        let user_data = std::env::temp_dir().join(format!("reuzplay-frame-rate-{}", std::process::id()));
+        let stage = Stage::new(640, 360).unwrap();
+        let view = OffscreenWebView::new(&stage, 640, 360, &user_data).unwrap();
+        stage.add(&view, true).unwrap();
+        view.navigate_to_string(
+            r#"<!doctype html><body style="margin:0;background:#123"><div id=b style="width:80px;height:80px;background:#4c8"></div><script>
+            window.frames = 0;
+            function tick(now) { window.frames++; b.style.transform = 'translateX(' + (now / 5 % 500) + 'px)'; requestAnimationFrame(tick) }
+            requestAnimationFrame(tick);
+            </script>"#,
+        )
+        .unwrap();
+        let pump = |seconds: u64| {
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+            while std::time::Instant::now() < until {
+                crate::pump_messages();
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        };
+        let frames = || view.evaluate("window.frames").ok().and_then(|f| f.parse::<f64>().ok()).unwrap_or(0.0);
+        pump(2);
+        let first = frames();
+        pump(5);
+        let fps = (frames() - first) / 5.0;
+        println!("arguments {:?}: {fps:.0} frames a second", std::env::var("REUZPLAY_BROWSER_ARGS").unwrap_or_default());
     }
 
     /// Signing out: a cookie set by a page is gone once `delete_cookies` comes back, for the page loaded right
