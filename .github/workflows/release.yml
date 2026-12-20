@@ -66,7 +66,12 @@ jobs:
           (Get-Content $config -Raw).Replace('__GITHUB_OWNER__/ReuzPlay', '${{ github.repository }}') |
             Set-Content $config -NoNewline -Encoding utf8NoBOM
 
+      # Each package on its own (the root's postinstall, `npm --prefix ui install`, recurses on the runner).
       - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: Install the UI
+        working-directory: ui
         run: npm ci
 
       - name: Build the game plugin, the probe and the map builder
