@@ -351,11 +351,10 @@ function usePosition(): { time: number; duration: number } {
   const playing = state?.state === 1
   useEffect(() => {
     if (!playing) return
-    let frame = requestAnimationFrame(function tick() {
-      setNow(performance.now())
-      frame = requestAnimationFrame(tick)
-    })
-    return () => cancelAnimationFrame(frame)
+    // ReuzPlay: four times a second, as the music apps' bars (was every animation frame: on a 300 Hz monitor 300
+    // renders a second, each a frame for Chromium to draw on the game's GPU).
+    const timer = setInterval(() => setNow(performance.now()), 250)
+    return () => clearInterval(timer)
   }, [playing])
   if (!state) return { time: 0, duration: 0 }
   const run = playing ? Math.max(0, (now - at) / 1000) : 0

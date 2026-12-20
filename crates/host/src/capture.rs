@@ -68,6 +68,8 @@ pub struct Capture {
     pub frames: Arc<AtomicU64>,
     /// Frames Windows Graphics Capture delivered (each the page drawn anew; some replaced before they're due).
     pub arrived: Arc<AtomicU64>,
+    /// ReuzPlay: frames that arrive are dropped (the cab's page isn't drawn: lib.rs).
+    held: Arc<AtomicBool>,
     /// Times a frame couldn't go out because the game was copying the one before (it's tried again).
     pub dropped: Arc<AtomicU64>,
     /// Whether the shared texture's lock was abandoned (the game died holding it): the pipeline must be
@@ -111,12 +113,18 @@ impl Capture {
 
         let mailbox = Arc::new(Mailbox::new(Instant::now()));
         let arrived = Arc::new(AtomicU64::new(0));
+        let held = Arc::new(AtomicBool::new(false));
         pool.FrameArrived(&TypedEventHandler::<Direct3D11CaptureFramePool, IInspectable>::new({
             let mailbox = mailbox.clone();
             let arrived = arrived.clone();
+            let held = held.clone();
             move |pool, _| {
                 let Some(pool) = pool.as_ref() else { return Ok(()) };
                 let frame = pool.TryGetNextFrame()?;
+                // ReuzPlay: the page not drawn (`Capture::hold`), what comes is dropped: the last frame stays out.
+                if held.load(Ordering::Relaxed) {
+                    return Ok(());
+                }
                 arrived.fetch_add(1, Ordering::Relaxed);
                 // The frame it replaces goes back to the pool here, after the mailbox is let go.
                 drop(mailbox.put(frame));
@@ -148,6 +156,7 @@ impl Capture {
             bridge,
             frames: Arc::new(AtomicU64::new(0)),
             arrived,
+            held,
             dropped: Arc::new(AtomicU64::new(0)),
             abandoned: AtomicBool::new(false),
             clean,
@@ -171,6 +180,12 @@ impl Capture {
     pub fn set_in_view(&self, in_view: bool) {
         self.idle.set(!in_view);
         self.mailbox.set_interval(if in_view { self.active_interval.get() } else { IDLE_FRAME_INTERVAL }, Instant::now());
+    }
+
+    /// ReuzPlay: while held, frames Windows captures are dropped, the last one published staying on the game's
+    /// screen (the cab's page not drawn by Chromium, what it'd capture is nothing to show).
+    pub fn hold(&self, held: bool) {
+        self.held.store(held, Ordering::Relaxed);
     }
 
     /// The frames per second published while the screen is in view, from now on: one of [`FRAME_RATES`] (anything

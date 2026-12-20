@@ -551,7 +551,7 @@ impl Safari {
                 if let Some(before) = self.shown.as_ref().filter(|shown| shown.tab != *tab).map(|shown| shown.tab)
                     && let Some(old) = self.tab(before)
                 {
-                    let _ = old.view.show(false);
+                    let _ = old.view.show_drawn(false);
                 }
                 if self.tab(*tab).is_none() {
                     self.make(stage, *tab)?;
@@ -565,7 +565,7 @@ impl Safari {
                     shown.view.place(*x, *y, width, height)?;
                     shown.view.round_bottom_corners(width as f32, height as f32, radius.max(0.0))?;
                     fit_to_width(shown, width, height, zoom);
-                    shown.view.show(true)?;
+                    shown.view.show_drawn(true)?;
                 }
                 let covers = covers.iter().take(16).copied().collect();
                 self.shown = Some(Shown { tab: *tab, x: *x, y: *y, width, height, covers, zoom });
@@ -577,7 +577,7 @@ impl Safari {
                     && let Some(shown) = self.shown.take()
                     && let Some(tab) = self.tab(shown.tab)
                 {
-                    tab.view.show(false)?;
+                    tab.view.show_drawn(false)?;
                 }
             }
             Command::Open { tab, url } => {
@@ -1119,7 +1119,7 @@ impl Safari {
         }
         let (width, height) = self.size;
         let view = OffscreenWebView::on_screen(stage, width, height, self.environment.clone())?;
-        view.show(false)?;
+        view.show_drawn(false)?;
         // A web page's own ground, where it draws none: white, as a browser's.
         view.set_background(255, 255, 255)?;
         if let Some(dark) = self.dark {

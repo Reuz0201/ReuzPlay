@@ -84,7 +84,7 @@
   const addStyle = () => {
     const parent = document.head || document.documentElement
     if (parent) parent.appendChild(style)
-    else requestAnimationFrame(addStyle)
+    else setTimeout(addStyle, 16) // ReuzPlay: not rAF, which never fires in a hidden WebView (webview.rs show)
   }
   addStyle()
 

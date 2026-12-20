@@ -468,6 +468,10 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
         bridge.bridge().plugin.keybind_presses.each_ref().map(|count| count.load(Ordering::Acquire));
     let mut keybind_holds = bridge.bridge().plugin.keybind_holds.each_ref().map(|count| count.load(Ordering::Acquire));
     let mut last_frames = 0;
+    // ReuzPlay: since when the game, connected, hasn't drawn the cab's screen (`None`: it draws it, or isn't
+    // connected), and whether the cab's page is drawn by Chromium now (`OffscreenWebView::set_drawing`).
+    let mut out_of_view_since: Option<Instant> = None;
+    let mut cab_drawing = true;
     // The startup stages still to log (`startup`), checked every turn until all are reached. The game's
     // screen frame counter as found: a session before this one may have left it counting.
     let mut startup_pending = true;
@@ -685,6 +689,24 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                 // Lite fork: out of the game's view the screen's frames go out slowly (capture.rs).
                 if let Some(pipeline) = pipeline.as_ref() {
                     pipeline.capture.set_in_view(status.screen_drawing);
+                }
+                // ReuzPlay: the game connected but not drawing the cab's screen for a while (another camera, the
+                // menu, the screen off), Chromium stops drawing the page (a player's log, 2026-12-20: 300 frames a
+                // second nobody saw); it draws again the moment the game shows the screen. Not with no game: the
+                // companion's preview shows the page then.
+                let now = Instant::now();
+                out_of_view_since = if status.game_connected && !status.screen_drawing {
+                    out_of_view_since.or(Some(now))
+                } else {
+                    None
+                };
+                let draw = out_of_view_since.is_none_or(|since| now.duration_since(since) < CAB_UNDRAWN_AFTER);
+                if let Some(pipeline) = pipeline.as_ref() {
+                    pipeline.capture.hold(!draw);
+                }
+                if draw != cab_drawing && webview.set_drawing(draw).is_ok() {
+                    cab_drawing = draw;
+                    crate::log!("cab page: {}", if draw { "drawn again" } else { "not drawn, out of the game's view" });
                 }
                 status.truck_supported = match plugin.truck_supported.load(Ordering::Relaxed) {
                     _ if !status.game_connected => None,
@@ -1830,6 +1852,8 @@ struct Liveness {
 
 /// A game whose heartbeat stands still this long is taken to be gone (crashed, or stopped responding).
 const GAME_TIMEOUT: Duration = Duration::from_secs(3);
+/// ReuzPlay: how long the game, connected, goes without drawing the cab's screen before Chromium stops drawing its page.
+const CAB_UNDRAWN_AFTER: Duration = Duration::from_secs(3);
 
 impl Liveness {
     fn update(&mut self, heartbeat: u64, now: Instant) -> bool {

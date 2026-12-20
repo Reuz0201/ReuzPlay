@@ -3,6 +3,8 @@ import { useCabin, useLive } from './store'
 
 /** A frame this long (ms) or longer counts as slow: the page waited (for the processor or the graphics card). */
 const SLOW_MS = 50
+/** The page's frames are counted for one second in this many (ReuzPlay: see `meterFrames`). */
+const SAMPLE_EVERY = 10
 
 /** What the page says with each of the host's performance lines (`westplayReport()`). */
 export interface FrameReport {
@@ -44,18 +46,27 @@ export function meterFrames(): () => void {
     const mine = ++loop
     clearInterval(shownEach)
     if (!on) return
-    let last: number | null = null
-    const tick = (now: number) => {
-      if (mine !== loop) return
-      frames++
-      if (last !== null && now - last >= SLOW_MS) slow++
-      last = now
+    // ReuzPlay: frames counted for one second in each SAMPLE_EVERY, not all the time. A loop of animation frames
+    // that never stops keeps Chromium drawing the page at the monitor's rate (a player's 300 Hz screen: 300 a
+    // second, 2026-12-20), so the meter cost what it measured. The counts are scaled to the whole window.
+    let seconds = 0
+    const sample = () => {
+      let last: number | null = null
+      const until = performance.now() + 1000
+      const tick = (now: number) => {
+        if (mine !== loop) return
+        frames += SAMPLE_EVERY
+        if (last !== null && now - last >= SLOW_MS) slow += SAMPLE_EVERY
+        last = now
+        if (now < until) requestAnimationFrame(tick)
+      }
       requestAnimationFrame(tick)
     }
-    requestAnimationFrame(tick)
+    sample()
     shownEach = setInterval(() => {
       const name = screenName()
       screens[name] = (screens[name] ?? 0) + 1
+      if (++seconds % SAMPLE_EVERY === 0) sample()
     }, 1000)
   }
   const taker = window as { westplayReport?: () => FrameReport }
