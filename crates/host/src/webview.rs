@@ -545,14 +545,10 @@ impl OffscreenWebView {
 
     /// Whether the WebView shows on the stage (hidden, its page runs on: a video still plays its sound).
     ///
-    /// ReuzPlay: hidden, its page isn't drawn either (the controller's `IsVisible`): before, Chromium drew a hidden
-    /// Spotify, YouTube or Apple Music page on at the monitor's rate (a player's log, 2026-12-20: 300 frames a second,
-    /// WestPlay 30% of an integrated GPU the game needed). Its scripts and sound go on (background throttling is off:
-    /// `create_environment`); `requestAnimationFrame` waits till it's shown.
+    /// ReuzPlay: only its visual is hidden, Chromium draws on. Tried 2026-12-20, the controller hidden too stopped
+    /// Spotify's sound (its player waits on a drawn page) and YouTube stuttered when shown again.
     pub fn show(&self, shown: bool) -> windows::core::Result<()> {
-        self.root.SetIsVisible(shown)?;
-        // SAFETY: the controller is alive as long as `self`; a plain value.
-        unsafe { self.controller.SetIsVisible(shown) }
+        self.root.SetIsVisible(shown)
     }
 
     /// Whether Chromium draws the page, its place on the stage kept (the last frame stays what's captured). ReuzPlay:
@@ -560,11 +556,6 @@ impl OffscreenWebView {
     pub fn set_drawing(&self, drawing: bool) -> windows::core::Result<()> {
         // SAFETY: the controller is alive as long as `self`; a plain value.
         unsafe { self.controller.SetIsVisible(drawing) }
-    }
-
-    /// As [`OffscreenWebView::show`], but drawn on while hidden (a Safari tab, whose picture is taken hidden).
-    pub fn show_drawn(&self, shown: bool) -> windows::core::Result<()> {
-        self.root.SetIsVisible(shown)
     }
 
     /// Mutes the WebView's sound where it leaves for the PC's speakers (its page still makes it: what the
