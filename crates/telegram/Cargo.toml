@@ -1,0 +1,18 @@
+[package]
+name = "westplay-telegram"
+description = "WestPlay's Telegram notifications: a Telegram client of the player's own that says who wrote, for the cab's screen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+grammers-client = "0.12"
+grammers-mtsender = "0.12"
+grammers-session = "0.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
+
+[lints]
+workspace = true

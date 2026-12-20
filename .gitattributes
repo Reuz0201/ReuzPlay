@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.dds binary
+*.scs binary
+*.png binary
+*.ico binary
+*.jpg binary
+*.icns binary
+*.pmg binary
+*.pmd binary

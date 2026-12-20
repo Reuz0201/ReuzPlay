@@ -1,0 +1,26 @@
+/* The Telegram sign-in's boxes (TelegramPanel.tsx), in the companion's lists. */
+.tg-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tg-input {
+  width: 210px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  color: inherit;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  outline: none;
+}
+
+.tg-input.tg-short {
+  width: 110px;
+}
+
+.tg-input:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 35%, transparent);
+}

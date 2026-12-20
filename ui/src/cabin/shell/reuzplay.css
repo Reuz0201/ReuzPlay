@@ -1,0 +1,207 @@
+/* ReuzPlay's own look, laid over the shell (imported last, main.tsx), so the screen doesn't read as a copy of
+   CarPlay: squarer panels instead of pill-shaped ones, a sidebar with a green rail and a marked current app, Home's
+   apps on cards instead of bare icons with captions, and ReuzPlay green as the accent where iOS has its blue.
+   Everything here is look only: sizes that layouts are measured from (home/pages.ts, the sidebar's width) stay. */
+
+:root {
+  /* ReuzPlay green, the logo's (assets/logo.svg). */
+  --reuz-accent: #3fcf78;
+  --reuz-accent-deep: #22a056;
+  --reuz-accent-soft: rgb(63 207 120 / 0.16);
+  /* Squarer corners for every panel, the screen's black corners with them (shell.css: they all follow the
+     sidebar's radius). CarPlay's are nearly half the sidebar's width. */
+  --sidebar-radius: 26px;
+}
+
+@container carplay (max-height: 520px) {
+  .sidebar,
+  .screen-slot,
+  .keyboard,
+  .screen-corners {
+    --sidebar-radius: 20px;
+  }
+}
+
+/* The accent where the apps in the system look use iOS's blue (switches, checks, sliders, links). */
+.shell,
+.shell.appearance-light {
+  --apple-blue: var(--reuz-accent-deep);
+  --apple-green: var(--reuz-accent);
+}
+
+.shell {
+  --app-background: #0b0d0c;
+}
+
+.shell.appearance-light {
+  --app-background: #eff2f0;
+}
+
+/* --- Sidebar -------------------------------------------------------------------------------------------- */
+
+/* A thin green rail down the sidebar's inner edge (Sidebar.tsx `.reuz-rail`). */
+.reuz-rail {
+  position: absolute;
+  top: 22%;
+  bottom: 22%;
+  right: 0;
+  width: 3px;
+  border-radius: 3px;
+  background: linear-gradient(to bottom, transparent, var(--reuz-accent) 30%, var(--reuz-accent) 70%, transparent);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+/* The clock in ReuzPlay green, bolder. */
+.sidebar .time {
+  font-weight: 700;
+  color: var(--reuz-accent);
+}
+
+.shell.appearance-light .sidebar .time {
+  color: var(--reuz-accent-deep);
+}
+
+.sidebar .signal {
+  opacity: 0.75;
+}
+
+/* The app on screen marked by a short green bar beside its icon (CarPlay marks none). */
+.recent button::before {
+  content: '';
+  position: absolute;
+  left: calc(-14px * var(--sidebar-icon-scale, 1));
+  top: 50%;
+  width: 4px;
+  height: 0;
+  border-radius: 2px;
+  background: var(--reuz-accent);
+  translate: 0 -50%;
+  transition: height 260ms var(--motion-ease);
+}
+
+.recent button[aria-current='page']::before {
+  height: 55%;
+}
+
+/* The sidebar's buttons sit on soft round plates. */
+.sidebar-button::before {
+  content: '';
+  grid-area: 1 / 1;
+  width: calc(46px * var(--sidebar-symbols));
+  height: calc(46px * var(--sidebar-symbols));
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.07);
+}
+
+.shell.appearance-light .sidebar-button::before {
+  background: rgb(0 0 0 / 0.06);
+}
+
+.sidebar-button > svg {
+  grid-area: 1 / 1;
+}
+
+/* --- Home: apps on cards ---------------------------------------------------------------------------------- */
+
+/* Each app a card filling its cell (the cell's size is home/pages.ts's), the icon a little smaller to leave room
+   round it, the name on the card instead of on a capsule under it. */
+.home-grid .app {
+  justify-content: center;
+  gap: 10px;
+  margin: 0 10px;
+  border-radius: 26px;
+  background: rgb(18 20 19 / 0.72);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.07),
+    inset 0 0 0 1px rgb(255 255 255 / 0.05),
+    var(--shadow-raised);
+  transition:
+    scale 160ms var(--motion-ease),
+    background-color 200ms var(--motion-ease);
+}
+
+.shell.appearance-light .home-grid .app {
+  background: rgb(255 255 255 / 0.78);
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 0.05),
+    var(--shadow-raised);
+}
+
+.shell .home-grid .app:active {
+  scale: 0.95;
+}
+
+.home-grid .app img {
+  width: 112px;
+  height: 112px;
+}
+
+.home-grid .label {
+  padding: 0 10px;
+  border-radius: 0;
+  background: none;
+  backdrop-filter: none;
+  font-weight: 650;
+}
+
+.home-pages.compact .home-grid .app {
+  gap: 4px;
+  margin: 0 6px;
+  border-radius: 18px;
+}
+
+.home-pages.compact .home-grid .app img {
+  width: 66px;
+  height: 66px;
+}
+
+.home-pages.compact .home-grid .label {
+  padding: 0 6px;
+}
+
+/* Page marks: short bars, the page shown a longer green one. */
+.home-dot::before {
+  width: 14px;
+  height: 5px;
+  border-radius: 3px;
+  transition:
+    width 300ms var(--motion-ease),
+    opacity 300ms var(--motion-ease),
+    background-color 300ms var(--motion-ease);
+}
+
+.home-dot.shown::before {
+  width: 26px;
+  background: var(--reuz-accent);
+}
+
+.shell .home-dot {
+  width: 34px;
+}
+
+/* --- Settings: squarer cards, round tiles, a green title bar ------------------------------------------------- */
+
+.settings-card {
+  border-radius: 18px;
+}
+
+.settings-tile,
+.settings-app-icon {
+  border-radius: 50%;
+}
+
+.settings-title,
+.settings-app h1 {
+  letter-spacing: -0.02em;
+}
+
+.settings-app h1::after {
+  content: '';
+  display: block;
+  width: 48px;
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: var(--reuz-accent);
+}

@@ -1,0 +1,90 @@
+# Builds ReuzPlay's Windows installer and publishes it as a GitHub release, with the updater's latest.json and the
+# installer's signature, so installed copies offer the update (app/src/update.rs).
+#
+# Start it by pushing a tag of the version (tools/release/version.ps1 sets it everywhere first):
+#   git tag v1.0.1; git push origin v1.0.1
+# or from the Actions tab (Run workflow), which builds the version in Cargo.toml.
+#
+# Needs the repository secret TAURI_SIGNING_PRIVATE_KEY (the updater's private key, the whole text of the .key file);
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD only if the key has a password.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            ui/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Version and release notes
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME doesn't match the version in Cargo.toml ($version): run tools/release/version.ps1 first."
+          }
+          # The changelog's section for this version, as the release's notes (the updater shows them).
+          $lines = Get-Content CHANGELOG.md
+          $start = ($lines | Select-String -Pattern "^## $([regex]::Escape($version))( |$)" | Select-Object -First 1).LineNumber
+          $notes = if ($start) {
+            ($lines[$start..($lines.Count - 1)] | ForEach-Object -Begin { $go = $true } -Process {
+              if ($_ -match '^## ') { $go = $false }; if ($go) { $_ }
+            }) -join "`n"
+          } else { "ReuzPlay $version" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "notes<<NOTES_END`n$($notes.Trim())`nNOTES_END" >> $env:GITHUB_OUTPUT
+
+      - name: Point the updater at this repository
+        shell: pwsh
+        run: |
+          $config = 'app/tauri.conf.json'
+          (Get-Content $config -Raw).Replace('__GITHUB_OWNER__/ReuzPlay', '${{ github.repository }}') |
+            Set-Content $config -NoNewline -Encoding utf8NoBOM
+
+      - name: Install
+        run: npm ci
+
+      - name: Build the game plugin, the probe and the map builder
+        run: cargo build --release -p westplay-plugin -p westplay-probe -p westplay-maps
+
+      - name: Build the installer and publish the release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: .
+          tauriScript: npx tauri
+          args: --config app/tauri.release.conf.json
+          tagName: v${{ steps.version.outputs.version }}
+          releaseName: ReuzPlay ${{ steps.version.outputs.version }}
+          releaseBody: ${{ steps.version.outputs.notes }}
+          releaseDraft: false
+          prerelease: false
+          uploadUpdaterJson: true

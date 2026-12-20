@@ -1,0 +1,14 @@
+{
+  "name": "reuzplay",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build --config app/tauri.release.conf.json",
+    "postinstall": "npm --prefix ui install",
+    "build:parts": "cargo build --release -p westplay-plugin -p westplay-probe -p westplay-maps"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.1"
+  }
+}

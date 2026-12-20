@@ -1,0 +1,64 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ReuzPlay",
+  "version": "1.0.0",
+  "identifier": "app.westplay",
+  "build": {
+    "devUrl": "http://localhost:5173",
+    "frontendDist": "../ui/dist",
+    "beforeDevCommand": {
+      "script": "npm run dev",
+      "cwd": "../ui",
+      "wait": false
+    },
+    "beforeBuildCommand": {
+      "script": "npm run build:release",
+      "cwd": "../ui"
+    }
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "ReuzPlay",
+        "width": 900,
+        "height": 600,
+        "resizable": false,
+        "maximizable": false,
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false,
+    "publisher": "ReuzPlay",
+    "copyright": "Copyright © 2026 ReuzPlay; based on WestPlay 2.4.1. Licensed under the GPL-3.0-or-later.",
+    "category": "Game",
+    "shortDescription": "A car-play style screen for the trucks of Euro Truck Simulator 2 and American Truck Simulator",
+    "longDescription": "ReuzPlay puts a phone-style car screen in your truck in Euro Truck Simulator 2 and American Truck Simulator: a map made from your own game, your music, YouTube, and your route, on the truck's own screen.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../ui/dist/": "ui/"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM5MjEwREZCRUExNkIyMTkKUldRWnNoYnErdzBoT2I0NURmcGJvT0pkQlN0NVRzZzF6QWplQzRTV3JnWUxaMnYwMDd3WkVuT3QK",
+      "endpoints": [
+        "https://github.com/Reuz0201/ReuzPlay/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}
