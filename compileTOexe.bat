@@ -10,10 +10,11 @@ if not exist "%KEY%" (
   exit /b 1
 )
 for /f "usebackq delims=" %%k in ("%KEY%") do set "TAURI_SIGNING_PRIVATE_KEY=%%k"
-set "TAURI_SIGNING_PRIVATE_KEY_PASSWORD="
+rem The key has no password. cmd can't hold an empty variable (set "X=" deletes it) and Tauri then asks for one,
+rem so the build runs from node with it set empty.
 if not exist node_modules call npm install || goto :fail
 call npm run build:parts || goto :fail
-call npm run build || goto :fail
+node -e "require('child_process').execSync('npm run build',{stdio:'inherit',env:{...process.env,TAURI_SIGNING_PRIVATE_KEY_PASSWORD:''}})" || goto :fail
 echo.
 echo Done: target\release\bundle\nsis
 explorer "%~dp0target\release\bundle\nsis"
