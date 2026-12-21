@@ -466,6 +466,9 @@ export const strings: Strings = {
     frameRate: 'Bildrate',
     framesPerSecond: 'fps',
     frameRateFooter: 'Wie oft der Bildschirm im Führerhaus neu gezeichnet wird. 60 ist flüssiger; 30 schont die Grafikkarte.',
+    resolution: 'Auflösung',
+    resolutionFooter:
+      'Wie scharf der Bildschirm im Führerhaus gezeichnet wird. 1080p ist schärfer; 720p schont die Grafikkarte. Gilt ab dem nächsten Start von ReuzPlay.',
     brightness: 'Helligkeit',
     textSizeAbout: 'Die Apps von ReuzPlay passen sich an deine bevorzugte Lesegröße unten an.',
     wallpaper: 'Hintergrundbild',

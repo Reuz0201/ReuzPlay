@@ -466,6 +466,9 @@ export const strings: Strings = {
     frameRate: 'Beeldsnelheid',
     framesPerSecond: 'fps',
     frameRateFooter: 'Hoe vaak het scherm in de cabine opnieuw wordt getekend. 60 is vloeiender; 30 belast je videokaart minder.',
+    resolution: 'Resolutie',
+    resolutionFooter:
+      'Hoe scherp het scherm in de cabine wordt getekend. 1080p is scherper; 720p belast de videokaart minder. Geldt vanaf de volgende keer dat ReuzPlay start.',
     brightness: 'Helderheid',
     textSizeAbout: 'De apps van ReuzPlay passen zich aan aan je voorkeursleesgrootte hieronder.',
     wallpaper: 'Achtergrond',

@@ -461,6 +461,9 @@ export const strings: Strings = {
     frameRate: '影格速率',
     framesPerSecond: 'fps',
     frameRateFooter: '駕駛室螢幕重新繪製的頻率。60 更流暢；30 佔用的顯示卡資源更少。',
+    resolution: '解析度',
+    resolutionFooter:
+      '駕駛室螢幕繪製得多清晰。1080p 更清晰；720p 佔用顯示卡較少。下次啟動 ReuzPlay 時生效。',
     brightness: '亮度',
     textSizeAbout: 'ReuzPlay 的 App 會調整為你在下方選擇的閱讀大小。',
     wallpaper: '背景圖片',

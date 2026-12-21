@@ -489,6 +489,9 @@ export const strings: Strings = {
     frameRate: 'Kadrų dažnis',
     framesPerSecond: 'kadr./s',
     frameRateFooter: 'Kaip dažnai perpiešiamas kabinos ekranas. 60 – sklandžiau; 30 mažiau apkrauna vaizdo plokštę.',
+    resolution: 'Raiška',
+    resolutionFooter:
+      'Kaip ryškiai piešiamas kabinos ekranas. 1080p ryškesnė; 720p mažiau apkrauna vaizdo plokštę. Galioja nuo kito ReuzPlay paleidimo.',
     brightness: 'Ryškumas',
     textSizeAbout: 'ReuzPlay programos prisitaikys prie žemiau pasirinkto skaitymo dydžio.',
     wallpaper: 'Ekrano fonas',

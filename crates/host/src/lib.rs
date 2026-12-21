@@ -264,6 +264,10 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     if let Some(luid) = cab_gpu {
         log!("the cab is drawn on {}", graphics::name_of(luid, &adapters).unwrap_or_default());
     }
+    // ReuzPlay: the player's Resolution (the cab's Settings), as WestPlay starts: every WebView drawn at it.
+    let lines = screen_lines(config.settings.get().graphics.resolution);
+    webview::set_sharpness(if lines == 720 { 1.0 } else { westplay_shared::FRAME_SCALE_F32 });
+    log!("screen: {lines}p");
     let webview = cab_webview(&stage, config.width, config.height, &config.data_dir.join("webview2"))?;
     stage.add(&webview, true)?;
     startup::mark("host: cabin browser (WebView2) ready");
@@ -984,6 +988,18 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                     screen_light = brightness::light(level);
                     if let Some(pipeline) = &pipeline {
                         pipeline.capture.set_light(screen_light);
+                    }
+                }
+                Some(PageMessage::Resolution { lines }) => {
+                    let lines = screen_lines(Some(lines));
+                    let mut settings = config.settings.get();
+                    if screen_lines(settings.graphics.resolution) != lines {
+                        log!("screen: {lines}p from WestPlay's next start, as the cab's Settings say");
+                    }
+                    if settings.graphics.resolution != Some(lines) {
+                        settings.graphics.resolution = Some(lines);
+                        config.settings.set(settings.clone());
+                        (config.on_settings)(&settings);
                     }
                 }
                 Some(PageMessage::FrameRate { fps }) => {
@@ -1855,6 +1871,11 @@ const GAME_TIMEOUT: Duration = Duration::from_secs(3);
 /// ReuzPlay: how long the game, connected, goes without drawing the cab's screen before Chromium stops drawing its page.
 const CAB_UNDRAWN_AFTER: Duration = Duration::from_secs(3);
 
+/// ReuzPlay: the screen's lines as chosen (`GraphicsSettings::resolution`): 720, or else 1080.
+fn screen_lines(chosen: Option<u32>) -> u32 {
+    if chosen == Some(720) { 720 } else { 1080 }
+}
+
 /// ReuzPlay: a size of the page (its CSS pixels) in the frame's pixels (`westplay_shared::FRAME_SCALE`).
 fn frame_size(page: u32) -> u32 {
     page * westplay_shared::FRAME_SCALE / westplay_shared::FRAME_SCALE_DIVISOR
@@ -2468,6 +2489,9 @@ enum PageMessage {
     /// draws the screen, 30 or 60 (`capture::FRAME_RATES`; anything else is the default). Posted as the page loads and
     /// whenever it changes.
     FrameRate { fps: u32 },
+    /// ReuzPlay: the screen's resolution the player chose in the cab's Settings, its lines (720 or 1080): kept, used
+    /// from WestPlay's next start. Posted as the page loads and whenever it changes.
+    Resolution { lines: u32 },
     /// Whether what's under the cursor is light (it's drawn dark there: `cursor`).
     CursorLight { light: bool },
     /// Where the cursor may be seen (`cursor::Area`): the CarPlay area, under its black corners.
@@ -2774,6 +2798,10 @@ mod tests {
         assert_eq!(
             parse_page_message(r#"{"type":"frameRate","fps":60}"#),
             Some(PageMessage::FrameRate { fps: 60 })
+        );
+        assert_eq!(
+            parse_page_message(r#"{"type":"resolution","lines":720}"#),
+            Some(PageMessage::Resolution { lines: 720 })
         );
         assert_eq!(
             parse_page_message(r#"{"type":"wallpaper","id":"custom:Dusk"}"#),

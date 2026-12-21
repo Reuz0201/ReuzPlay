@@ -461,6 +461,9 @@ export const strings: Strings = {
     frameRate: 'Kare Hızı',
     framesPerSecond: 'FPS',
     frameRateFooter: 'Kabindeki ekranın ne sıklıkla yeniden çizildiği. 60 daha akıcıdır; 30 ekran kartını daha az yorar.',
+    resolution: 'Çözünürlük',
+    resolutionFooter:
+      'Kabindeki ekranın ne kadar keskin çizildiği. 1080p daha keskindir; 720p ekran kartını daha az yorar. ReuzPlay bir sonraki açılışında uygulanır.',
     brightness: 'Parlaklık',
     textSizeAbout: 'ReuzPlay’in uygulamaları aşağıda seçtiğin okuma boyutuna göre ayarlanır.',
     wallpaper: 'Duvar Kâğıdı',

@@ -128,6 +128,10 @@ impl SoundSettings {
 pub struct GraphicsSettings {
     #[serde(deserialize_with = "lenient")]
     pub gpu: Option<String>,
+    /// ReuzPlay: the screen's resolution, its lines (720 or 1080; None: 1080), chosen in the cab's Settings: how sharp
+    /// the page is drawn (`webview::set_sharpness`), from WestPlay's next start.
+    #[serde(deserialize_with = "lenient")]
+    pub resolution: Option<u32>,
 }
 
 /// How the screen looks: its wallpaper (chosen in the cab's Settings or the companion's Customize) and its
@@ -526,7 +530,7 @@ mod tests {
                 icon_set: Some("Retro".into()),
                 icon_style: IconStyle::Dark,
             },
-            graphics: GraphicsSettings { gpu: Some("10de:2702:00000000:161".into()) },
+            graphics: GraphicsSettings { gpu: Some("10de:2702:00000000:161".into()), resolution: Some(720) },
             sound: SoundSettings {
                 equalizer: crate::speakers::Equalizer { bass: -3, mid: 1, treble: 2 },
                 custom: true,

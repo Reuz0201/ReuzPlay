@@ -473,6 +473,9 @@ export const strings: Strings = {
     frameRate: 'Képkockasebesség',
     framesPerSecond: 'fps',
     frameRateFooter: 'Milyen gyakran rajzolódik újra a fülke kijelzője. A 60 simább; a 30 kevésbé terheli a videokártyát.',
+    resolution: 'Felbontás',
+    resolutionFooter:
+      'Milyen élesen rajzolódik ki a fülke képernyője. Az 1080p élesebb; a 720p kevésbé terheli a videokártyát. A ReuzPlay következő indításától érvényes.',
     brightness: 'Fényerő',
     textSizeAbout: 'A ReuzPlay appjai az alább választott olvasási mérethez igazodnak.',
     wallpaper: 'Háttérkép',

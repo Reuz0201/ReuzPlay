@@ -110,6 +110,9 @@ interface CabinState {
   /** How many frames a second the host sends the game for the cab's screen (Settings › Appearance › Frame Rate):
    * 30 takes less of the game's GPU, 60 is smoother. ReuzPlay: chosen by the player, 30 by default. */
   frameRate: FrameRate
+  /** ReuzPlay: how sharply the host draws the screen (Settings › Appearance › Resolution), its lines: 1080 (the
+   * game's screen textures' own) by default, or 720 to take less of the GPU. The host uses it from its next start. */
+  resolution: Resolution
   power: PowerState
   /**
    * The screen is handed back to the truck (its stock screen shows, with ReuzPlay's button to come back),
@@ -135,6 +138,7 @@ interface CabinState {
   resetEqualizer(): void
   setBrightness(level: number): void
   setFrameRate(fps: FrameRate): void
+  setResolution(lines: Resolution): void
   setOemMode(mode: OemMode): void
   /** The player's choice, in Settings: applied, and kept with ReuzPlay's settings. */
   chooseOemMode(mode: OemMode): void
@@ -156,6 +160,7 @@ type Persisted = Pick<
   | 'reduceTransparency'
   | 'brightness'
   | 'frameRate'
+  | 'resolution'
 >
 
 const ALL_WIDGETS: Record<DashboardWidget, boolean> = { nowPlaying: true, destination: true, weather: true }
@@ -181,6 +186,7 @@ export const useCabin = create<CabinState>()(
       equalizerCustom: false,
       brightness: 1,
       frameRate: 30,
+      resolution: 1080,
       power: INITIAL_POWER,
       navigate: (action) => set((state) => ({ navigation: navigate(state.navigation, action) })),
       setAppearanceMode: (appearanceMode) => set({ appearanceMode }),
@@ -211,6 +217,7 @@ export const useCabin = create<CabinState>()(
       },
       setBrightness: (level) => set({ brightness: Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 1 }),
       setFrameRate: (frameRate) => set({ frameRate: toFrameRate(frameRate) }),
+      setResolution: (resolution) => set({ resolution: toResolution(resolution) }),
       setOemMode: (oemMode) => set({ oemMode }),
       chooseOemMode: (oemMode) => {
         set({ oemMode })
@@ -253,6 +260,7 @@ export const useCabin = create<CabinState>()(
         reduceTransparency: state.reduceTransparency,
         brightness: state.brightness,
         frameRate: state.frameRate,
+        resolution: state.resolution,
       }),
       // Stored data comes from an earlier version of ReuzPlay (or was edited): keep only what is valid.
       merge: (stored, current) => ({ ...current, ...sanitize(stored as Partial<Persisted> | undefined) }),
@@ -292,12 +300,22 @@ function sanitize(stored: Partial<Persisted> | undefined): Partial<Persisted> {
     result.brightness = Math.max(0, Math.min(1, stored.brightness))
   }
   if (stored.frameRate !== undefined) result.frameRate = toFrameRate(stored.frameRate)
+  if (stored.resolution !== undefined) result.resolution = toResolution(stored.resolution)
   return result
 }
 
 /** The frame rates the player may choose. */
 export const FRAME_RATES = [30, 60] as const
 export type FrameRate = (typeof FRAME_RATES)[number]
+
+/** ReuzPlay: the resolutions the player may choose, by their lines. */
+export const RESOLUTIONS = [1080, 720] as const
+export type Resolution = (typeof RESOLUTIONS)[number]
+
+/** A resolution kept or asked for, as one of RESOLUTIONS (1080 for anything else). */
+export function toResolution(lines: unknown): Resolution {
+  return lines === 720 ? 720 : 1080
+}
 
 /** A frame rate kept or asked for, as one of FRAME_RATES (30 for anything else). */
 export function toFrameRate(fps: unknown): FrameRate {
@@ -446,10 +464,13 @@ export function connectHost(now: () => number = () => performance.now()): () => 
   // The screen's frame rate, for the host to send the game frames at: as the page connects, and as it changes.
   const reportFrameRate = () => postToHost({ type: 'frameRate', fps: useCabin.getState().frameRate })
   reportFrameRate()
+  const reportResolution = () => postToHost({ type: 'resolution', lines: useCabin.getState().resolution })
+  reportResolution()
   const stopReports = useCabin.subscribe((state, previous) => {
     if (state.truckScreen !== previous.truckScreen) report()
     if (state.brightness !== previous.brightness) reportBrightness()
     if (state.frameRate !== previous.frameRate) reportFrameRate()
+    if (state.resolution !== previous.resolution) reportResolution()
   })
   // The field selected, for the player's own keyboard to type into (the host passes it to the game plugin).
   const reportSelection = () => postToHost({ type: 'typing', selection: useKeyboard.getState().selection })

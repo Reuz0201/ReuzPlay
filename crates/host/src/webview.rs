@@ -8,6 +8,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
@@ -143,11 +144,25 @@ pub struct Stage {
 pub type PageSize = Rc<Cell<(u32, u32)>>;
 
 /// ReuzPlay: the frame's pixels to each of the page's (`westplay_shared::FRAME_SCALE`).
-const SCALE: f32 = westplay_shared::FRAME_SCALE_F32;
+const FRAME: f32 = westplay_shared::FRAME_SCALE_F32;
 
-/// A WebView's bounds for a page `width` x `height`: in the frame's pixels.
-fn scaled_bounds(width: u32, height: u32) -> RECT {
-    RECT { left: 0, top: 0, right: (width as f32 * SCALE).round() as i32, bottom: (height as f32 * SCALE).round() as i32 }
+/// ReuzPlay: the WebViews' own pixels to each of the page's, for those made from now on: [`FRAME`] (the page as sharp
+/// as the frame, 1080p), or 1 (720p: drawn at the page's size, scaled up to the frame's by the compositor, a third of
+/// the pixels to draw). The player's Resolution (lib.rs), as ReuzPlay starts.
+static SHARPNESS: AtomicU32 = AtomicU32::new(FRAME.to_bits());
+
+/// The WebViews made from now on drawn at `scale` of their own pixels to each of the page's (see [`SHARPNESS`]).
+pub fn set_sharpness(scale: f32) {
+    SHARPNESS.store(scale.to_bits(), Ordering::Relaxed);
+}
+
+fn sharpness() -> f32 {
+    f32::from_bits(SHARPNESS.load(Ordering::Relaxed))
+}
+
+/// A WebView's bounds for a page `width` x `height`: in its own pixels, `scale` to each of the page's.
+fn scaled_bounds(width: u32, height: u32, scale: f32) -> RECT {
+    RECT { left: 0, top: 0, right: (width as f32 * scale).round() as i32, bottom: (height as f32 * scale).round() as i32 }
 }
 
 impl Stage {
@@ -164,10 +179,10 @@ impl Stage {
         let compositor = Compositor::new()?;
         // ReuzPlay: the frame (captured) at its own pixels, what's on it laid out in the page's, scaled up to it.
         let root = compositor.CreateContainerVisual()?;
-        root.SetSize(Vector2 { X: width as f32 * SCALE, Y: height as f32 * SCALE })?;
+        root.SetSize(Vector2 { X: width as f32 * FRAME, Y: height as f32 * FRAME })?;
         let scaled = compositor.CreateContainerVisual()?;
         scaled.SetSize(Vector2 { X: width as f32, Y: height as f32 })?;
-        scaled.SetScale(windows_numerics::Vector3 { X: SCALE, Y: SCALE, Z: 1.0 })?;
+        scaled.SetScale(windows_numerics::Vector3 { X: FRAME, Y: FRAME, Z: 1.0 })?;
         root.Children()?.InsertAtTop(&scaled)?;
         let page = compositor.CreateContainerVisual()?;
         page.SetSize(Vector2 { X: width as f32, Y: height as f32 })?;
@@ -231,6 +246,8 @@ pub struct OffscreenWebView {
     /// The worst process failure since last taken (`take_failure`).
     failure: Rc<Cell<Option<Failure>>>,
     pub version: String,
+    /// ReuzPlay: its own pixels to each of the page's ([`SHARPNESS`] as it was made).
+    sharp: f32,
 }
 
 impl OffscreenWebView {
@@ -273,8 +290,9 @@ impl OffscreenWebView {
     ) -> Result<Self, Error> {
         let root = stage.compositor.CreateContainerVisual()?;
         // ReuzPlay: drawn at the frame's pixels (FRAME_SCALE to each of the page's), shown at the page's size.
-        root.SetSize(Vector2 { X: width as f32 * SCALE, Y: height as f32 * SCALE })?;
-        root.SetScale(windows_numerics::Vector3 { X: 1.0 / SCALE, Y: 1.0 / SCALE, Z: 1.0 })?;
+        let sharp = sharpness();
+        root.SetSize(Vector2 { X: width as f32 * sharp, Y: height as f32 * sharp })?;
+        root.SetScale(windows_numerics::Vector3 { X: 1.0 / sharp, Y: 1.0 / sharp, Z: 1.0 })?;
 
         // WebView2 needs a parent HWND for focus and DPI; it is never shown. Far off the desktop: WebView2 puts a
         // window of its own over the host's client area and shows it, drawing nothing but taking the clicks
@@ -321,7 +339,7 @@ impl OffscreenWebView {
             // Render at exactly width x height regardless of the monitor's DPI.
             let controller3: ICoreWebView2Controller3 = controller.cast()?;
             controller3.SetShouldDetectMonitorScaleChanges(false)?;
-            controller3.SetRasterizationScale(f64::from(SCALE))?;
+            controller3.SetRasterizationScale(f64::from(sharp))?;
             // Transparent: what the page leaves transparent stays transparent in the frames, and the game's own
             // screen shows through there (the truck's OEM strip around CarPlay).
             controller.cast::<ICoreWebView2Controller2>()?.SetDefaultBackgroundColor(COREWEBVIEW2_COLOR {
@@ -330,7 +348,7 @@ impl OffscreenWebView {
                 G: 0,
                 B: 0,
             })?;
-            controller.SetBounds(scaled_bounds(width, height))?;
+            controller.SetBounds(scaled_bounds(width, height, sharp))?;
             controller.SetIsVisible(true)?;
         }
         // SAFETY: the controller was just created and isn't closed.
@@ -381,7 +399,7 @@ impl OffscreenWebView {
         // SAFETY: the handler and the token are locals for the call; WebView2 keeps its own reference to the handler.
         unsafe { webview.add_ProcessFailed(&handler, &mut token)? };
 
-        Ok(Self { environment, root, host, composition, controller, webview, page_messages, failure, version })
+        Ok(Self { environment, root, host, composition, controller, webview, page_messages, failure, version, sharp })
     }
 
     /// The worst WebView2 process failure since the last call, if any.
@@ -445,10 +463,11 @@ impl OffscreenWebView {
     /// Where on the stage the WebView shows, and its size: the page lays itself out at that size.
     pub fn place(&self, x: f32, y: f32, width: u32, height: u32) -> windows::core::Result<()> {
         self.root.SetOffset(windows_numerics::Vector3 { X: x, Y: y, Z: 0.0 })?;
-        self.root.SetScale(windows_numerics::Vector3 { X: 1.0 / SCALE, Y: 1.0 / SCALE, Z: 1.0 })?;
-        self.root.SetSize(Vector2 { X: width as f32 * SCALE, Y: height as f32 * SCALE })?;
+        let sharp = self.sharp;
+        self.root.SetScale(windows_numerics::Vector3 { X: 1.0 / sharp, Y: 1.0 / sharp, Z: 1.0 })?;
+        self.root.SetSize(Vector2 { X: width as f32 * sharp, Y: height as f32 * sharp })?;
         // SAFETY: the controller is alive as long as `self`; the bounds are plain values.
-        unsafe { self.controller.SetBounds(scaled_bounds(width, height)) }
+        unsafe { self.controller.SetBounds(scaled_bounds(width, height, sharp)) }
     }
 
     /// The page laid out large, in the shape of the rectangle `x, y, width, height` of the stage and as big
@@ -457,7 +476,7 @@ impl OffscreenWebView {
     pub fn fit(&self, room: (u32, u32), x: f32, y: f32, width: u32, height: u32) -> windows::core::Result<()> {
         let (page_width, page_height, scale) = fitted(room, width, height);
         self.place(x, y, page_width, page_height)?;
-        self.root.SetScale(windows_numerics::Vector3 { X: scale / SCALE, Y: scale / SCALE, Z: 1.0 })
+        self.root.SetScale(windows_numerics::Vector3 { X: scale / self.sharp, Y: scale / self.sharp, Z: 1.0 })
     }
 
     /// Its WebView2 environment, for another WebView on its profile (a window: signin.rs).
@@ -728,7 +747,7 @@ impl OffscreenWebView {
         point: POINT,
     ) -> windows::core::Result<()> {
         // The page's point in the WebView's own pixels, the frame's (ReuzPlay).
-        let point = POINT { x: (point.x as f32 * SCALE).round() as i32, y: (point.y as f32 * SCALE).round() as i32 };
+        let point = POINT { x: (point.x as f32 * self.sharp).round() as i32, y: (point.y as f32 * self.sharp).round() as i32 };
         // SAFETY: the composition controller is alive as long as `self`; plain values only.
         unsafe { self.composition.SendMouseInput(kind, keys, data, point) }
     }
@@ -763,7 +782,7 @@ impl OffscreenWebView {
         let shape = compositor.CreateRoundedRectangleGeometry()?;
         // Its top corners above the picture (not shown): only the bottom ones round it.
         // In the root's own pixels, the frame's (ReuzPlay).
-        let (width, height, radius) = (width * SCALE, height * SCALE, radius * SCALE);
+        let (width, height, radius) = (width * self.sharp, height * self.sharp, radius * self.sharp);
         shape.SetOffset(Vector2 { X: 0.0, Y: -radius })?;
         shape.SetSize(Vector2 { X: width, Y: height + radius })?;
         shape.SetCornerRadius(Vector2 { X: radius, Y: radius })?;
@@ -860,7 +879,7 @@ impl OffscreenWebView {
         use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller3;
         // SAFETY: the controller is alive as long as `self`; a plain value.
         // Over the frame's own (ReuzPlay).
-        unsafe { self.controller.cast::<ICoreWebView2Controller3>()?.SetRasterizationScale(scale * f64::from(SCALE)) }
+        unsafe { self.controller.cast::<ICoreWebView2Controller3>()?.SetRasterizationScale(scale * f64::from(self.sharp)) }
     }
 
     /// The page's zoom: its CSS pixels this many of the WebView's (a web page as large as the cab's own text).

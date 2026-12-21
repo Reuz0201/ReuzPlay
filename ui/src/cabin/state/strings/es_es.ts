@@ -475,6 +475,9 @@ export const strings: Strings = {
     frameRate: 'Fotogramas por segundo',
     framesPerSecond: 'FPS',
     frameRateFooter: 'Con qué frecuencia se redibuja la pantalla de la cabina. 60 es más fluido; 30 exige menos a la tarjeta gráfica.',
+    resolution: 'Resolución',
+    resolutionFooter:
+      'Con qué nitidez se dibuja la pantalla de la cabina. 1080p es más nítido; 720p exige menos a la tarjeta gráfica. Se aplica al volver a abrir ReuzPlay.',
     brightness: 'Brillo',
     textSizeAbout: 'Las apps de ReuzPlay se ajustarán al tamaño de lectura que elijas a continuación.',
     wallpaper: 'Fondo de pantalla',

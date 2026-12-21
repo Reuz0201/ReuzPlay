@@ -461,6 +461,9 @@ export const strings: Strings = {
     frameRate: 'フレームレート',
     framesPerSecond: 'fps',
     frameRateFooter: 'キャビンの画面を描き直す頻度です。60 はより滑らかに、30 はグラフィックカードの負荷を抑えます。',
+    resolution: '解像度',
+    resolutionFooter:
+      'キャビンの画面をどれだけ鮮明に描くか。1080pはより鮮明、720pはグラフィックカードの負荷が少なくなります。次回ReuzPlayの起動時から反映されます。',
     brightness: '明るさ',
     textSizeAbout: 'ReuzPlayのAppは、下で選んだ文字サイズに調整されます。',
     wallpaper: '壁紙',

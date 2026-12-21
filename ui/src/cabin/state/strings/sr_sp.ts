@@ -477,6 +477,9 @@ export const strings: Strings = {
     frameRate: 'Broj kadrova',
     framesPerSecond: 'k/s',
     frameRateFooter: 'Koliko često se ekran u kabini ponovo iscrtava. 60 je glatkije; 30 manje opterećuje grafičku karticu.',
+    resolution: 'Резолуција',
+    resolutionFooter:
+      'Колико оштро се црта екран у кабини. 1080p је оштрије; 720p мање оптерећује графичку картицу. Важи од следећег покретања ReuzPlay-а.',
     brightness: 'Osvetljenost',
     textSizeAbout: 'Aplikacije ReuzPlay-a će se prilagoditi veličini teksta koju izaberete ispod.',
     wallpaper: 'Pozadina',

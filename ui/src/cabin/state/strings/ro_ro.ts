@@ -491,6 +491,9 @@ export const strings: Strings = {
     frameRate: 'Rată de cadre',
     framesPerSecond: 'fps',
     frameRateFooter: 'Cât de des este redesenat ecranul din cabină. 60 e mai fluid; 30 solicită mai puțin placa video.',
+    resolution: 'Rezoluție',
+    resolutionFooter:
+      'Cât de clar este desenat ecranul din cabină. 1080p este mai clar; 720p solicită mai puțin placa video. Se aplică de la următoarea pornire a ReuzPlay.',
     brightness: 'Luminozitate',
     textSizeAbout: 'Aplicațiile ReuzPlay se vor ajusta la dimensiunea de citire preferată de mai jos.',
     wallpaper: 'Imagine de fundal',

@@ -466,6 +466,9 @@ export const strings: Strings = {
     frameRate: 'Bildefrekvens',
     framesPerSecond: 'fps',
     frameRateFooter: 'Hvor ofte skjermen i førerhuset tegnes på nytt. 60 er jevnere; 30 belaster skjermkortet mindre.',
+    resolution: 'Oppløsning',
+    resolutionFooter:
+      'Hvor skarpt skjermen i førerhuset tegnes. 1080p er skarpere; 720p belaster grafikkortet mindre. Gjelder fra neste gang ReuzPlay starter.',
     brightness: 'Lysstyrke',
     textSizeAbout: 'ReuzPlays apper tilpasser seg lesestørrelsen du velger nedenfor.',
     wallpaper: 'Bakgrunn',

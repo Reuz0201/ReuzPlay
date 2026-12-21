@@ -478,6 +478,9 @@ export const strings: Strings = {
     frameRate: 'Snímková frekvence',
     framesPerSecond: 'sn./s',
     frameRateFooter: 'Jak často se obrazovka v kabině překresluje. 60 je plynulejší; 30 méně zatěžuje grafickou kartu.',
+    resolution: 'Rozlišení',
+    resolutionFooter:
+      'Jak ostře se obrazovka v kabině kreslí. 1080p je ostřejší; 720p méně zatěžuje grafickou kartu. Platí od dalšího spuštění ReuzPlay.',
     brightness: 'Jas',
     textSizeAbout: 'Aplikace ReuzPlay se přizpůsobí velikosti textu, kterou níže zvolíte.',
     wallpaper: 'Tapeta',

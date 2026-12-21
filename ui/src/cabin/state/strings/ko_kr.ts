@@ -460,6 +460,9 @@ export const strings: Strings = {
     frameRate: '프레임 속도',
     framesPerSecond: 'fps',
     frameRateFooter: '캐빈 화면을 다시 그리는 빈도입니다. 60은 더 부드럽고, 30은 그래픽 카드 부담이 적습니다.',
+    resolution: '해상도',
+    resolutionFooter:
+      '캐빈 화면을 얼마나 선명하게 그릴지 정합니다. 1080p는 더 선명하고, 720p는 그래픽 카드 부담이 적습니다. ReuzPlay를 다음에 시작할 때 적용됩니다.',
     brightness: '밝기',
     textSizeAbout: 'ReuzPlay의 앱이 아래에서 선택한 읽기 크기로 조절됩니다.',
     wallpaper: '배경화면',

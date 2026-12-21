@@ -486,6 +486,9 @@ export const strings: Strings = {
     frameRate: 'Kadru nomaiņas ātrums',
     framesPerSecond: 'kadri/s',
     frameRateFooter: 'Cik bieži kabīnes ekrāns tiek pārzīmēts. 60 ir plūstošāk; 30 mazāk noslogo videokarti.',
+    resolution: 'Izšķirtspēja',
+    resolutionFooter:
+      'Cik asi tiek zīmēts kabīnes ekrāns. 1080p ir asāks; 720p mazāk noslogo videokarti. Stāsies spēkā nākamajā ReuzPlay palaišanas reizē.',
     brightness: 'Spilgtums',
     textSizeAbout: 'ReuzPlay lietotnes pielāgosies tālāk izvēlētajam lasīšanas izmēram.',
     wallpaper: 'Fona attēls',

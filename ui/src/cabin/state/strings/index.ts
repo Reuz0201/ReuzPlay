@@ -454,6 +454,8 @@ export interface Strings {
     frameRate: string
     framesPerSecond: string
     frameRateFooter: string
+    resolution: string
+    resolutionFooter: string
     brightness: string
     /** Text Size's own text, shown at the size chosen (iOS's). */
     textSizeAbout: string
