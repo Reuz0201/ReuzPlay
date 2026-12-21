@@ -239,6 +239,8 @@ pub struct Config {
 
 struct Pipeline {
     gpu: Gpu,
+    /// ReuzPlay: the frame's parts it captures (`webview::Stage::set_regions`).
+    regions: u32,
     /// Holds the shared frame texture (and its name) alive.
     capture: Capture,
 }
@@ -347,6 +349,10 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     // The frames a second sent to the game while it draws the screen, as the page's Settings set it (ReuzPlay: 30 or
     // 60): the default till it says.
     let mut frame_rate = capture::MAX_FPS;
+    // ReuzPlay: the app each tablet is to show (the cab's Settings › Screens; `None`: the main screen's picture), and the
+    // frame's parts for them as they are now (`place_regions`).
+    let mut tablet_apps: [Option<String>; westplay_shared::TABLETS] = Default::default();
+    let mut screen_regions = westplay_shared::screen_regions(&tablet_apps, false);
     // Where the page is on the frame (`westplay_shared::page_place`): the whole frame until a screen asks for another
     // shape, or a bus's Gps part for its glass.
     let mut page_place = westplay_shared::PagePlace {
@@ -631,7 +637,12 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
             }
             let needs_rebuild = match &pipeline {
                 None => true,
-                Some(p) => p.capture.broken() || wanted.is_some_and(|luid| !same_luid(luid, p.gpu.luid)),
+                // ReuzPlay: or the frame has another number of parts (the tablets' own apps).
+                Some(p) => {
+                    p.capture.broken()
+                        || wanted.is_some_and(|luid| !same_luid(luid, p.gpu.luid))
+                        || p.regions != stage.regions()
+                }
             };
             if needs_rebuild {
                 host.frame_generation.store(0, Ordering::Release);
@@ -645,7 +656,7 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                         } else {
                             "host: capturing (game not seen yet)"
                         });
-                        host.frame_width.store(frame_size(config.width), Ordering::Relaxed);
+                        host.frame_width.store(frame_size(config.width) * built.regions, Ordering::Relaxed);
                         host.frame_height.store(frame_size(config.height), Ordering::Relaxed);
                         host.frame_generation.store(generation, Ordering::Release);
                         status.adapter = Some(built.gpu.adapter_name.clone());
@@ -992,6 +1003,14 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                     if let Some(pipeline) = &pipeline {
                         pipeline.capture.set_max_fps(frame_rate);
                     }
+                }
+                Some(PageMessage::Screens { tablets }) => {
+                    tablet_apps = std::array::from_fn(|tablet| tablets.get(tablet).cloned().flatten());
+                    log!("screens: the tablets to show {tablet_apps:?}, as the cab's Settings say");
+                    let layout = last_layout.unwrap_or(0);
+                    place_regions(&tablet_apps, layout, &page_place, &mut screen_regions, &stage, &webview, host);
+                    // Told again as the page loads.
+                    let _ = webview.post_json(&regions_message(&screen_regions));
                 }
                 // The page's own guess, only where the frame isn't read (the page drawing its own cursor).
                 Some(PageMessage::CursorLight { light }) => {
@@ -1788,6 +1807,9 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                 // A bus's Gps part: its glass is the truck's (the layout the same).
                 if let Some(layout) = last_layout {
                     place_page(layout, last_truck.as_ref(), &mut page_place, &stage, &webview, &mut pointer);
+                    if place_regions(&tablet_apps, layout, &page_place, &mut screen_regions, &stage, &webview, host) {
+                        let _ = webview.post_json(&regions_message(&screen_regions));
+                    }
                 }
                 coach_sets = speakers::coach(truck.id.as_str(), truck.axles).map(|coach| {
                     let sets = (coach.driver_speakers(truck.head), coach.passenger_speakers(truck.head));
@@ -1824,6 +1846,9 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                 // the page hears of the screen and lays itself out for it.
                 place_page(layout, last_truck.as_ref(), &mut page_place, &stage, &webview, &mut pointer);
                 let _ = webview.post_json(&screen_message(layout));
+                if place_regions(&tablet_apps, layout, &page_place, &mut screen_regions, &stage, &webview, host) {
+                    let _ = webview.post_json(&regions_message(&screen_regions));
+                }
             }
         }
 
@@ -2315,9 +2340,12 @@ fn build_pipeline(
     generation: u32,
 ) -> Result<Pipeline, Error> {
     let gpu = Gpu::new(luid)?;
-    let shared = Arc::new(SharedFrame::new(&gpu, frame_size(config.width), frame_size(config.height), generation)?);
+    // ReuzPlay: as wide as the frame's parts.
+    let regions = stage.regions();
+    let width = frame_size(config.width) * regions;
+    let shared = Arc::new(SharedFrame::new(&gpu, width, frame_size(config.height), generation)?);
     let capture = Capture::start(&gpu, &stage.visual()?, shared, bridge.clone())?;
-    Ok(Pipeline { gpu, capture })
+    Ok(Pipeline { gpu, regions, capture })
 }
 
 /// The GPU the game renders on, once the plugin has published it.
@@ -2353,8 +2381,50 @@ fn place_page(
     let westplay_shared::PagePlace { left, top, width, rows, height } = place;
     log!("the page laid out {width}x{height}, shown in the frame's {width}x{rows} from ({left}, {top})");
     let _ = stage.set_page_place(place);
-    let _ = webview.place(0.0, 0.0, width, height);
+    // ReuzPlay: as wide as the frame's parts (the tablets' own apps beside the main screen's).
+    let _ = webview.place(0.0, 0.0, width * stage.regions(), height);
     pointer.set_size(width, height);
+}
+
+/// ReuzPlay: the frame's parts for the apps the tablets are to show (`chosen`: the cab's Settings › Screens), on the
+/// screen the game draws ReuzPlay on (`layout`, the bridge's, 0 until one has been drawn), the page where `place` has it,
+/// if they're not as they are (`now`): the stage and the cab's page as wide (the capture made anew as wide by the loop,
+/// `Pipeline::regions`), and each tablet's part for the plugin. Apps of their own only while the truck's own screen
+/// shows ReuzPlay, the whole frame its page (a tablet the main screen, or a bus's screen: their part the main screen's,
+/// the frame one part, no more to capture). Returns whether they changed.
+fn place_regions(
+    chosen: &[Option<String>; westplay_shared::TABLETS],
+    layout: u32,
+    place: &westplay_shared::PagePlace,
+    now: &mut westplay_shared::ScreenRegions<String>,
+    stage: &Stage,
+    webview: &OffscreenWebView,
+    host: &westplay_shared::HostBlock,
+) -> bool {
+    let own = (layout as usize).checked_sub(1).is_some_and(|index| {
+        !westplay_shared::is_tablet(index) && !westplay_shared::bus_layout(index)
+    }) && place.left == 0
+        && place.width == SCREEN_WIDTH;
+    let regions = westplay_shared::screen_regions(chosen, own);
+    if regions == *now {
+        return false;
+    }
+    if regions.count() != now.count() {
+        log!("screens: the frame {} part(s) wide ({:?})", regions.count(), regions.apps);
+        let _ = stage.set_regions(regions.count());
+        let _ = webview.place(0.0, 0.0, place.width * regions.count(), place.height);
+    }
+    for (tablet, region) in regions.tablets.iter().enumerate() {
+        host.tablet_regions[tablet].store(*region, Ordering::Release);
+    }
+    *now = regions;
+    true
+}
+
+/// ReuzPlay: `{"type":"screenRegions","apps":["spotify","weather"]}`: the apps in the frame's parts after the main
+/// screen's, in order (none: the frame is the main screen's alone), for the cab's page to draw there.
+fn regions_message(regions: &westplay_shared::ScreenRegions<String>) -> String {
+    serde_json::json!({ "type": "screenRegions", "apps": regions.apps }).to_string()
 }
 
 /// `{"type":"screen","layout":"scania-2025"}`: which kind of screen the game draws WestPlay on, from the
@@ -2468,6 +2538,12 @@ enum PageMessage {
     /// draws the screen, 30 or 60 (`capture::FRAME_RATES`; anything else is the default). Posted as the page loads and
     /// whenever it changes.
     FrameRate { fps: u32 },
+    /// ReuzPlay: the app each tablet is to show (the cab's Settings › Screens: an app's id, `null` the main screen's
+    /// picture), Tablet 1 (hanging) first. Posted as the page loads and whenever it changes.
+    Screens {
+        #[serde(default)]
+        tablets: Vec<Option<String>>,
+    },
     /// Whether what's under the cursor is light (it's drawn dark there: `cursor`).
     CursorLight { light: bool },
     /// Where the cursor may be seen (`cursor::Area`): the CarPlay area, under its black corners.
@@ -2774,6 +2850,10 @@ mod tests {
         assert_eq!(
             parse_page_message(r#"{"type":"frameRate","fps":60}"#),
             Some(PageMessage::FrameRate { fps: 60 })
+        );
+        assert_eq!(
+            parse_page_message(r#"{"type":"screens","tablets":["spotify",null]}"#),
+            Some(PageMessage::Screens { tablets: vec![Some("spotify".into()), None] })
         );
         assert_eq!(
             parse_page_message(r#"{"type":"wallpaper","id":"custom:Dusk"}"#),

@@ -69,7 +69,8 @@ export function AppScreen({ app }: { app: AppId }) {
   )
 }
 
-function AppContent({ app }: { app: AppId }) {
+/** An app's content, in its window: the main screen's, or (ReuzPlay) a tablet's own (shell/TabletRegion.tsx). */
+export function AppContent({ app }: { app: AppId }) {
   const text = useText()
   switch (app) {
     case 'maps':

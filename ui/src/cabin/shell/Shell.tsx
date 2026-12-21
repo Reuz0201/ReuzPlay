@@ -112,11 +112,13 @@ export function Shell({ children, overlay, entering = false }: ShellProps) {
   // rests (beside the truck's strip; not as it scales out to the truck and back), their radius as laid out (in
   // the CarPlay area's own units, its UI scale); told again whenever they change.
   const corners = useRef<HTMLDivElement>(null)
+  // ReuzPlay: the page's parts (the tablets' own apps beside it: state/regions.ts); the main screen's is the first.
+  const regions = useLive((state) => state.screenRegions.length) + 1
   useEffect(() => {
     const element = corners.current
     if (!element) return
     const tell = () => {
-      const [width, height] = [window.innerWidth, window.innerHeight]
+      const [width, height] = [window.innerWidth / regions, window.innerHeight]
       // The corners' radius (shell.css `--screen-radius`): the sidebar's and the margin, in page pixels.
       const sidebar = element.parentElement?.querySelector('.sidebar')
       const edge = parseFloat(getComputedStyle(element).getPropertyValue('--edge'))
@@ -136,7 +138,7 @@ export function Shell({ children, overlay, entering = false }: ShellProps) {
     const resized = new ResizeObserver(tell)
     resized.observe(element)
     return () => resized.disconnect()
-  }, [truckScreen, profile.scale, insets.left, insets.bottom])
+  }, [truckScreen, profile.scale, insets.left, insets.bottom, regions])
 
   return (
     <main className={`shell appearance-${appearance}`} style={style}>

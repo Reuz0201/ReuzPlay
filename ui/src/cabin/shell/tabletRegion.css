@@ -1,0 +1,27 @@
+/* ReuzPlay: the page laid out wider for the tablets' own apps (state/regions.ts): `--regions` parts side by side, on
+   <html> (CabinApp.tsx). The main screen's shell keeps the first; what's fixed in it stays in it. */
+html.screen-regions .shell:not(.tablet-region .shell) {
+  width: calc(100vw / var(--regions));
+  contain: layout;
+}
+
+/* A tablet's part: one part wide, laid out in the tablet's shape (its height, TabletRegion.tsx) and squeezed into the
+   page's from its top. Nothing in it is pressed. */
+.tablet-region {
+  position: absolute;
+  top: 0;
+  width: calc(100vw / var(--regions));
+  transform-origin: 0 0;
+  overflow: clip;
+  contain: layout paint;
+  pointer-events: none;
+}
+
+/* Full size: no sidebar beside the app. */
+.tablet-region .carplay-content {
+  --content-left: var(--edge);
+}
+
+.tablet-region .carplay {
+  inset: 0;
+}

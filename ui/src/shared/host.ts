@@ -111,6 +111,9 @@ export type HostMessage =
   | { type: 'job'; data: JobInfo }
   /** `null` until the game has drawn a ReuzPlay screen. Checked against the known ids on arrival. */
   | { type: 'screen'; layout: string | null }
+  /** ReuzPlay: the apps in the frame's parts after the main screen's, in order (the tablets' own: Settings › Screens),
+   * as the host laid the page out for them; none, the page is the main screen's alone. Checked on arrival. */
+  | { type: 'screenRegions'; apps: string[] }
   /** The settings the page applies: whether the truck's own strip stays beside ReuzPlay
    * (`westplay_host::settings::TruckStrip`), the wallpaper (`null`: none chosen yet) and the player's icon set
    * (`null`: ReuzPlay's own). Sent as the page loads and whenever they change. */
@@ -345,6 +348,8 @@ export type PageMessage =
   | { type: 'brightness'; level: number }
   /** The cab screen's frame rate, chosen in its Settings (Appearance): frames a second sent to the game. */
   | { type: 'frameRate'; fps: 30 | 60 }
+  /** ReuzPlay: the app each tablet is to show (Settings › Screens), Tablet 1 first; `null`: the main screen's picture. */
+  | { type: 'screens'; tablets: (string | null)[] }
   /** Whether what's under the cursor is light: the host draws it dark there. */
   | { type: 'cursorLight'; light: boolean }
   /** Where the host's cursor may be seen (page pixels): the CarPlay area, its corners round as its black ones, a

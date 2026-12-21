@@ -484,6 +484,8 @@ export interface Strings {
   apps: Record<AppId, string>
   /** An app not ready yet (Phone, Messages): what its window says. */
   notBuiltYet: string
+  /** ReuzPlay: Settings › Screens (the tablets' own apps). Optional: a language without them says them in English. */
+  screens?: ScreensStrings
   /** The Calendar app's day without events (Apple's words). */
   noEvents: string
   /** Player's words: the game's music folder without songs, and what to do. */
@@ -562,6 +564,23 @@ export interface Strings {
     historyAndData: string
     clearData: string
   }
+}
+
+/** Settings › Screens' words. */
+export interface ScreensStrings {
+  /** The row in Settings, and its page's title. */
+  title: string
+  /** The page's note under the tablets. */
+  footer: string
+  /** The hanging tablet, and the one standing on the dashboard. */
+  tablet1: string
+  tablet2: string
+  /** A tablet showing the main screen's picture. */
+  sameAsMain: string
+  /** The Dashboard, as a tablet's app. */
+  dashboard: string
+  /** On a tablet whose app (a player) is open on the main screen. */
+  onMainScreen: string
 }
 
 const STRINGS: Record<string, Strings> = Object.fromEntries(

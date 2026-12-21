@@ -19,7 +19,8 @@ import {
 } from '../safari/safari'
 import { timeframeName } from '../safari/SafariApp'
 import { DASHBOARD_WIDGETS, type DashboardWidget, FRAME_RATES, useCabin, useLive } from '../../state/store'
-import { useText } from '../../state/text'
+import { useScreensText, useText } from '../../state/text'
+import { TABLET_APPS, type TabletChoice } from '../../state/regions'
 import { TEXT_SIZES } from '../../state/textSize'
 import {
   AppearanceGlyph,
@@ -28,6 +29,7 @@ import {
   ClockGlyph,
   DashboardGlyph,
   NowPlayingGlyph,
+  ScreensGlyph,
   SoundGlyph,
   SunGlyph,
   WallpaperGlyph,
@@ -85,6 +87,12 @@ function PageContent({ page }: { page: SettingsPage }) {
       return <SearchEnginePage />
     case 'clearHistory':
       return <ClearHistoryPage />
+    case 'screens':
+      return <ScreensPage />
+    case 'tablet1':
+      return <TabletPage tablet={0} />
+    case 'tablet2':
+      return <TabletPage tablet={1} />
   }
 }
 
@@ -98,6 +106,7 @@ function useWantedAppearance(): Appearance {
 
 function ListPage() {
   const text = useText()
+  const screens = useScreensText()
   const open = useSettings((state) => state.open)
   const safariIcon = useAppIcon('safari')
   const mode = useCabin((state) => state.appearanceMode)
@@ -149,6 +158,15 @@ function ListPage() {
           onOpen={() => open('dateTime')}
         />
       </Group>
+      {/* ReuzPlay: what the cab's tablets show (state/regions.ts). */}
+      <Group>
+        <NavRow
+          tile="var(--apple-green)"
+          icon={<ScreensGlyph />}
+          label={screens.title}
+          onOpen={() => open('screens')}
+        />
+      </Group>
       <Group>
         <NavRow
           tile="transparent"
@@ -159,6 +177,50 @@ function ListPage() {
       </Group>
     </Page>
   )
+}
+
+/** ReuzPlay: Screens, what the cab's tablets show (state/regions.ts): Tablet 1 (hanging) and Tablet 2 (on the
+ * dashboard), each the main screen's picture or an app of its own. */
+function ScreensPage() {
+  const words = useScreensText()
+  const open = useSettings((state) => state.open)
+  const tablets = useCabin((state) => state.tablets)
+  const name = useTabletChoiceName()
+  return (
+    <Page title={words.title}>
+      <Group footer={words.footer}>
+        <NavRow label={words.tablet1} value={name(tablets[0])} onOpen={() => open('tablet1')} />
+        <NavRow label={words.tablet2} value={name(tablets[1])} onOpen={() => open('tablet2')} />
+      </Group>
+    </Page>
+  )
+}
+
+/** One tablet's choice: Same as Main Screen, or one of the apps that stand alone. */
+function TabletPage({ tablet }: { tablet: 0 | 1 }) {
+  const words = useScreensText()
+  const chosen = useCabin((state) => state.tablets[tablet])
+  const setTablet = useCabin((state) => state.setTablet)
+  const name = useTabletChoiceName()
+  return (
+    <Page title={tablet === 0 ? words.tablet1 : words.tablet2}>
+      <Group>
+        <CheckRow label={words.sameAsMain} on={chosen === null} onPick={() => setTablet(tablet, null)} />
+      </Group>
+      <Group>
+        {TABLET_APPS.map((app) => (
+          <CheckRow key={app} label={name(app)} on={chosen === app} onPick={() => setTablet(tablet, app)} />
+        ))}
+      </Group>
+    </Page>
+  )
+}
+
+/** A tablet's choice's name, in the cabin's language. */
+function useTabletChoiceName(): (choice: TabletChoice) => string {
+  const text = useText()
+  const words = useScreensText()
+  return (choice) => (choice === null ? words.sameAsMain : choice === 'dashboard' ? words.dashboard : text.apps[choice])
 }
 
 /** Safari's settings, as iOS's Settings › Apps › Safari has them (those the cab's Safari has): its search engine,

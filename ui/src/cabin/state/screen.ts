@@ -18,6 +18,9 @@ export const SCREEN_LAYOUT_IDS = [
   'ob-gps',
   'scania-touring',
   'man-lions-24',
+  // ReuzPlay: the tablet standing on the dashboard, its texture its own (Settings › Screens); the plugin says it as
+  // 'tablet', so the page never hears it.
+  'tablet-2',
 ] as const
 
 export type ScreenLayoutId = (typeof SCREEN_LAYOUT_IDS)[number]
@@ -47,6 +50,7 @@ const PAGE_HEIGHTS: Partial<Record<ScreenLayoutId, number>> = {
   'iveco-sway': 717,
   'volvo-fh': 731,
   tablet: 898,
+  'tablet-2': 898,
   // A bus not known yet: Oyuncuyusbis' tablet's (each bus's glass its own: the host lays the page out on it).
   'ob-gps': 744,
   'scania-touring': 730,

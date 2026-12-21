@@ -22,7 +22,7 @@ use std::path::Path;
 use crate::signin::{self, Confirming, Progress, SignInWindow};
 use crate::speakers::{self, Equalizer, Head, Speaker};
 use crate::webview::{self, OffscreenWebView, PageSize, Stage};
-use crate::youtube::{is_token, is_video_id, is_youtube_image, within};
+use crate::youtube::{is_token, is_video_id, is_youtube_image, region_of, within};
 
 /// YouTube Music's web player.
 pub const HOME: &str = "https://music.youtube.com/";
@@ -934,8 +934,10 @@ impl YouTubeMusic {
             // scaled, not resized: YouTube Music keeps its own layout, its player bar's buttons and all).
             Command::Show { x, y, width, height } => {
                 let page = self.frame.get();
-                let (x, y, width, height) = within(page, *x, *y, *width, *height);
-                self.view.fit(page, x, y, width, height)?;
+                // ReuzPlay: in the part of the page it's in (a tablet's app), kept within it.
+                let (left, x) = region_of(page, *x);
+                let (x, y, width, height) = within(page, x, *y, *width, *height);
+                self.view.fit(page, left + x, y, width, height)?;
                 self.view.show(true)
             }
             Command::Hide => self.view.show(false),

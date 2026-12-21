@@ -730,13 +730,15 @@ impl YouTube {
             Command::Show { x, y, width, height, crop } => {
                 self.pass(&Command::Crop { on: *crop })?;
                 let page = self.frame.get();
-                let (x, y, width, height) = within(page, *x, *y, *width, *height);
+                // ReuzPlay: in the part of the page it's in (a tablet's app), kept within it.
+                let (left, x) = region_of(page, *x);
+                let (x, y, width, height) = within(page, x, *y, *width, *height);
                 // A small picture (Now playing's) is the whole page scaled down: YouTube keeps playing at the
                 // screen's quality, ready to be full screen again; a large one is the page at its size.
                 if width * 2 < page.0 {
-                    self.view.fit(page, x, y, width, height)?;
+                    self.view.fit(page, left + x, y, width, height)?;
                 } else {
-                    self.view.place(x, y, width, height)?;
+                    self.view.place(left + x, y, width, height)?;
                 }
                 self.view.show(true)
             }
@@ -970,6 +972,15 @@ pub(crate) fn within(
     (x, y, width, height)
 }
 
+/// ReuzPlay: the left of the part of the page (`frame`: one part's size, `westplay_shared::ScreenRegions`) a picture
+/// at `x` is in, and `x` within it: a player shown in a tablet's part of the page (its app there) is kept within that
+/// part, and placed there, not on the truck's own screen's.
+pub(crate) fn region_of((frame_width, _): (u32, u32), x: f32) -> (f32, f32) {
+    let width = frame_width.max(1) as f32;
+    let region = (x / width).floor().clamp(0.0, (westplay_shared::MAX_REGIONS - 1) as f32);
+    (region * width, x - region * width)
+}
+
 /// A YouTube video id: 11 characters of letters, digits, `-` and `_`.
 pub(crate) fn is_video_id(id: &str) -> bool {
     id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
@@ -1160,6 +1171,18 @@ mod tests {
         assert_eq!(within((1280, 720), 0.0, 0.0, 1280, 720), (0.0, 0.0, 1280, 720));
         assert_eq!(within((1280, 720), 900.0, 600.0, 1280, 720), (900.0, 600.0, 380, 120));
         assert_eq!(within((1280, 720), -50.0, 0.0, 0, 9999), (0.0, 0.0, 1, 720));
+    }
+
+    #[test]
+    fn a_picture_in_a_tablets_part_of_the_page_stays_in_it() {
+        // The truck's own screen's part.
+        assert_eq!(region_of((1280, 720), 300.0), (0.0, 300.0));
+        // The second and third parts (the tablets' apps).
+        assert_eq!(region_of((1280, 720), 1280.0 + 40.0), (1280.0, 40.0));
+        assert_eq!(region_of((1280, 720), 2560.0 + 1.0), (2560.0, 1.0));
+        // Past the last, or before the first: kept to the frame's parts.
+        assert_eq!(region_of((1280, 720), 4000.0).0, 2560.0);
+        assert_eq!(region_of((1280, 720), -20.0), (0.0, -20.0));
     }
 
     #[test]

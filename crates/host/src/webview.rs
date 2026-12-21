@@ -138,6 +138,11 @@ pub struct Stage {
     /// frame where the page is taller ([`Stage::set_page_height`]).
     page: ContainerVisual,
     page_size: PageSize,
+    /// ReuzPlay: the frame laid out at the page's size (`scaled`, in the root), its size (the page's, one part's), and
+    /// its parts side by side ([`Stage::set_regions`]).
+    scaled: ContainerVisual,
+    base: (u32, u32),
+    regions: Cell<u32>,
 }
 
 /// The page's size (width, height), as the stage has it now: the players keep their videos within it.
@@ -193,6 +198,9 @@ impl Stage {
             root,
             page,
             page_size: Rc::new(Cell::new((width, height))),
+            scaled,
+            base: (width, height),
+            regions: Cell::new(1),
         })
     }
 
@@ -210,6 +218,23 @@ impl Stage {
     /// Takes a WebView's visual off the frame (before it's dropped).
     pub fn remove(&self, view: &OffscreenWebView) -> windows::core::Result<()> {
         self.page.Children()?.Remove(&view.root)
+    }
+
+    /// ReuzPlay: the frame `regions` parts wide, side by side, each the page's size (the truck's own screen's first,
+    /// then one for each tablet showing an app of its own: `westplay_shared::ScreenRegions`). The capture is made anew
+    /// after (its size is the frame's as it starts); the cab's page is placed as wide by its owner (lib.rs).
+    pub fn set_regions(&self, regions: u32) -> windows::core::Result<()> {
+        let regions = regions.clamp(1, westplay_shared::MAX_REGIONS);
+        let (width, height) = (self.base.0 as f32 * regions as f32, self.base.1 as f32);
+        self.root.SetSize(Vector2 { X: width * FRAME, Y: height * FRAME })?;
+        self.scaled.SetSize(Vector2 { X: width, Y: height })?;
+        self.regions.set(regions);
+        Ok(())
+    }
+
+    /// The frame's parts ([`Stage::set_regions`]).
+    pub fn regions(&self) -> u32 {
+        self.regions.get()
     }
 
     /// The page's size as it changes, for what keeps within it.

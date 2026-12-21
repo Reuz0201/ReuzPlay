@@ -15,6 +15,9 @@ export type SettingsPage =
   | 'safari'
   | 'searchEngine'
   | 'clearHistory'
+  | 'screens'
+  | 'tablet1'
+  | 'tablet2'
 
 /** The page a page is within, where its back button goes (the list, but for the pages within a page). */
 export const PARENT: Partial<Record<SettingsPage, SettingsPage>> = {
@@ -22,6 +25,8 @@ export const PARENT: Partial<Record<SettingsPage, SettingsPage>> = {
   equalizer: 'sound',
   searchEngine: 'safari',
   clearHistory: 'safari',
+  tablet1: 'screens',
+  tablet2: 'screens',
 }
 
 interface SettingsState {

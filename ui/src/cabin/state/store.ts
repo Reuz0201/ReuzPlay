@@ -1,4 +1,13 @@
 import { create } from 'zustand'
+import {
+  previewRegions,
+  type TabletApp,
+  type TabletChoice,
+  type TabletChoices,
+  SAME_AS_MAIN,
+  toRegionApps,
+  toTabletChoices,
+} from './regions'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import {
   type Equalizer,
@@ -110,6 +119,9 @@ interface CabinState {
   /** How many frames a second the host sends the game for the cab's screen (Settings › Appearance › Frame Rate):
    * 30 takes less of the game's GPU, 60 is smoother. ReuzPlay: chosen by the player, 30 by default. */
   frameRate: FrameRate
+  /** ReuzPlay: what Tablet 1 and Tablet 2 show (Settings › Screens): an app of their own, or the main screen's picture
+   * (`null`, as before). Kept; told to the host, which lays the page out for them (state/regions.ts). */
+  tablets: TabletChoices
   power: PowerState
   /**
    * The screen is handed back to the truck (its stock screen shows, with ReuzPlay's button to come back),
@@ -135,6 +147,8 @@ interface CabinState {
   resetEqualizer(): void
   setBrightness(level: number): void
   setFrameRate(fps: FrameRate): void
+  /** A tablet's choice (0: Tablet 1, the hanging one; 1: Tablet 2, the standing one), in Settings › Screens. */
+  setTablet(tablet: 0 | 1, choice: TabletChoice): void
   setOemMode(mode: OemMode): void
   /** The player's choice, in Settings: applied, and kept with ReuzPlay's settings. */
   chooseOemMode(mode: OemMode): void
@@ -156,6 +170,7 @@ type Persisted = Pick<
   | 'reduceTransparency'
   | 'brightness'
   | 'frameRate'
+  | 'tablets'
 >
 
 const ALL_WIDGETS: Record<DashboardWidget, boolean> = { nowPlaying: true, destination: true, weather: true }
@@ -181,6 +196,7 @@ export const useCabin = create<CabinState>()(
       equalizerCustom: false,
       brightness: 1,
       frameRate: 30,
+      tablets: SAME_AS_MAIN,
       power: INITIAL_POWER,
       navigate: (action) => set((state) => ({ navigation: navigate(state.navigation, action) })),
       setAppearanceMode: (appearanceMode) => set({ appearanceMode }),
@@ -211,6 +227,12 @@ export const useCabin = create<CabinState>()(
       },
       setBrightness: (level) => set({ brightness: Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 1 }),
       setFrameRate: (frameRate) => set({ frameRate: toFrameRate(frameRate) }),
+      setTablet: (tablet, choice) =>
+        set((state) => {
+          const tablets: TabletChoices = [...state.tablets]
+          tablets[tablet] = choice
+          return { tablets: toTabletChoices(tablets) }
+        }),
       setOemMode: (oemMode) => set({ oemMode }),
       chooseOemMode: (oemMode) => {
         set({ oemMode })
@@ -253,6 +275,7 @@ export const useCabin = create<CabinState>()(
         reduceTransparency: state.reduceTransparency,
         brightness: state.brightness,
         frameRate: state.frameRate,
+        tablets: state.tablets,
       }),
       // Stored data comes from an earlier version of ReuzPlay (or was edited): keep only what is valid.
       merge: (stored, current) => ({ ...current, ...sanitize(stored as Partial<Persisted> | undefined) }),
@@ -292,6 +315,7 @@ function sanitize(stored: Partial<Persisted> | undefined): Partial<Persisted> {
     result.brightness = Math.max(0, Math.min(1, stored.brightness))
   }
   if (stored.frameRate !== undefined) result.frameRate = toFrameRate(stored.frameRate)
+  if (stored.tablets !== undefined) result.tablets = toTabletChoices(stored.tablets)
   return result
 }
 
@@ -376,6 +400,9 @@ export interface LiveState {
   spectrum: readonly number[]
   /** The host draws the screen's cursor (`cursor` message): the page draws none of its own then. */
   cursorByHost: boolean
+  /** ReuzPlay: the apps in the page's parts after the main screen's, as the host laid it out for the tablets' own
+   * (state/regions.ts); none, the page is the main screen's alone. */
+  screenRegions: TabletApp[]
 }
 
 /** TruckersMP's players around the player, from its SDK: its game server's id, the player's own number on it,
@@ -413,6 +440,7 @@ export const useLive = create<LiveState>()(() => ({
   nearby: null,
   spectrum: [],
   cursorByHost: false,
+  screenRegions: isInHost() ? [] : previewRegions(location.search),
 }))
 
 /** Plain browser previews have no game to report the screen: `?layout=scania-2025` stands in for it. */
@@ -446,10 +474,14 @@ export function connectHost(now: () => number = () => performance.now()): () => 
   // The screen's frame rate, for the host to send the game frames at: as the page connects, and as it changes.
   const reportFrameRate = () => postToHost({ type: 'frameRate', fps: useCabin.getState().frameRate })
   reportFrameRate()
+  // ReuzPlay: what the tablets show, for the host to lay the page out for: as the page connects, and as it changes.
+  const reportTablets = () => postToHost({ type: 'screens', tablets: useCabin.getState().tablets })
+  reportTablets()
   const stopReports = useCabin.subscribe((state, previous) => {
     if (state.truckScreen !== previous.truckScreen) report()
     if (state.brightness !== previous.brightness) reportBrightness()
     if (state.frameRate !== previous.frameRate) reportFrameRate()
+    if (state.tablets !== previous.tablets) reportTablets()
   })
   // The field selected, for the player's own keyboard to type into (the host passes it to the game plugin).
   const reportSelection = () => postToHost({ type: 'typing', selection: useKeyboard.getState().selection })
@@ -594,6 +626,9 @@ function receiveHostMessage(now: () => number): (message: HostMessage) => void {
         break
       case 'cursor':
         useLive.setState({ cursorByHost: message.host })
+        break
+      case 'screenRegions':
+        useLive.setState({ screenRegions: toRegionApps(message.apps) })
         break
       case 'customize':
         useLooks.setState({ custom: { wallpapers: message.wallpapers, iconSets: message.iconSets } })

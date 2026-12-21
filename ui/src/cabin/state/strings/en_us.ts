@@ -497,6 +497,16 @@ export const strings: Strings = {
     settings: 'Settings',
   },
   notBuiltYet: 'This app isn’t ready yet.',
+  screens: {
+    title: 'Screens',
+    footer:
+      'What the tablets in the cab show: the same as the truck’s screen, or an app of their own. The tablets only show; use the truck’s screen to control.',
+    tablet1: 'Tablet 1 (hanging)',
+    tablet2: 'Tablet 2 (on the dashboard)',
+    sameAsMain: 'Same as Main Screen',
+    dashboard: 'Dashboard',
+    onMainScreen: 'Open on the main screen',
+  },
   noEvents: 'No Events Today',
   player: {
     noSongs: 'No Songs',

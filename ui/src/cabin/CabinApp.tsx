@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { isInHost, postToHost } from '../shared/host'
 import { appleMusicPlayer, pauseAppleMusicWithGame } from './apps/music/pauseWithGame'
 import { BRIGHTNESS_STEP, keybinds, stepped } from './apps/keybinds'
@@ -18,10 +18,12 @@ import { routeClicksDuringTransitions } from './shell/clickThrough'
 import { installDragScroll } from './shell/dragScroll'
 import { Cursor } from './shell/Cursor'
 import { Shell } from './shell/Shell'
+import { TabletRegion } from './shell/TabletRegion'
 import { showBrightness, showVolume } from './shell/volumeShown'
 import { type Route, routeKey } from './state/navigation'
 import { nextPhaseAt, type PowerPhase } from './state/power'
 import { meterFrames } from './state/frameMeter'
+import type { TabletApp } from './state/regions'
 import { connectHost, useCabin, useLive } from './state/store'
 import { useText } from './state/text'
 import { followTimeZone } from './state/timeZone'
@@ -74,22 +76,39 @@ export function CabinApp() {
   useEffect(() => postToHost({ type: 'startup', stage: `power ${phase}` }), [phase])
 
   const powered = !FOLLOW_POWER || phase === 'on'
+  const regions = useScreenRegions()
 
   return (
-    <Shell
-      entering={entering}
-      overlay={
-        <>
-          {FOLLOW_POWER && phase !== 'on' && <BootScreen phase={phase} />}
-          {/* In a plain browser the system cursor is there already. */}
-          {isInHost() && <Cursor />}
-        </>
-      }
-    >
-      {/* The screen mounts when the power is on, and fades in after the boot. */}
-      {powered && <Screens route={route} />}
-    </Shell>
+    <>
+      <Shell
+        entering={entering}
+        overlay={
+          <>
+            {FOLLOW_POWER && phase !== 'on' && <BootScreen phase={phase} />}
+            {/* In a plain browser the system cursor is there already. */}
+            {isInHost() && <Cursor />}
+          </>
+        }
+      >
+        {/* The screen mounts when the power is on, and fades in after the boot. */}
+        {powered && <Screens route={route} />}
+      </Shell>
+      {/* ReuzPlay: the tablets' own apps, each in its part of the page beside the main screen's (state/regions.ts). */}
+      {powered && regions.map((app, index) => <TabletRegion key={`${index}:${app}`} app={app} index={index + 1} />)}
+    </>
   )
+}
+
+/** ReuzPlay: the apps in the page's parts after the main screen's (none: the page is its alone), with their number on
+ * <html> (`--regions`, the `screen-regions` class) for the shell to keep to the first (shell/tabletRegion.css). */
+function useScreenRegions(): TabletApp[] {
+  const regions = useLive((state) => state.screenRegions)
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.classList.toggle('screen-regions', regions.length > 0)
+    root.style.setProperty('--regions', String(regions.length + 1))
+  }, [regions.length])
+  return regions
 }
 
 /** Acts on each keybind pressed in the game, for the cab's players, showing a volume it sets; the brightness keys

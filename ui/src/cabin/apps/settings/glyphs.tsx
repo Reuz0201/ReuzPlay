@@ -153,3 +153,14 @@ export function SunGlyph({ large = false }: { large?: boolean }) {
     </svg>
   )
 }
+
+/** ReuzPlay's Screens: a wide screen and a tablet beside it. */
+export function ScreensGlyph() {
+  return (
+    <TileGlyph>
+      <rect x="2.5" y="5" width="12" height="9" rx="2" />
+      <rect x="16" y="8" width="5.5" height="11" rx="1.6" />
+      <rect x="6.5" y="16" width="4" height="3" rx="1" />
+    </TileGlyph>
+  )
+}

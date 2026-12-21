@@ -1,4 +1,4 @@
-import { type Language, languageOf, type Strings, stringsFor } from './strings'
+import { type Language, languageOf, type ScreensStrings, type Strings, stringsFor } from './strings'
 import { useLive } from './store'
 
 export type { Language, Strings } from './strings'
@@ -29,4 +29,10 @@ const GOOGLE_LANGUAGES: Record<string, string> = {
  * `pt-PT`: `pt-PT`, `zh-Hant-TW`: `zh-TW`). Apple Music is asked in the locale itself. */
 export function googleLanguage(locale: string): string {
   return GOOGLE_LANGUAGES[locale] ?? locale.split('-')[0]
+}
+
+/** ReuzPlay: Settings › Screens' words, in the cabin's language, or English where its file has none yet. */
+export function useScreensText(): ScreensStrings {
+  const text = useText()
+  return text.screens ?? (stringsFor('en_us').screens as ScreensStrings)
 }
