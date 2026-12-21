@@ -30,7 +30,7 @@ pub fn bridge_name() -> String {
     format!("Local\\WestPlay.Bridge.v{BRIDGE_VERSION}")
 }
 pub const BRIDGE_MAGIC: u32 = u32::from_le_bytes(*b"WPB7");
-pub const BRIDGE_VERSION: u32 = 30;
+pub const BRIDGE_VERSION: u32 = 31;
 
 /// Size of the app's frames, and the base size of the screen textures in the mod (`westplay_setup::game_mod`
 /// builds them from these).
@@ -98,7 +98,8 @@ pub fn page_height(index: usize) -> u32 {
         Some("scania-2025-advanced") => 711,
         Some("iveco-sway") => 717,
         Some("volvo-fh") => 731,
-        Some("tablet") => 898,
+        // ReuzPlay: the standing tablet, the same iPad.
+        Some("tablet" | "tablet-2") => 898,
         // Oyuncuyusbis' tablet's glass (`OB_TABLET`), each bus's its own in `page_place`.
         Some("ob-gps") => 744,
         Some("scania-touring") => 730,
@@ -199,6 +200,82 @@ pub const TABLET: &str = "tablet";
 /// The tablet's layout's index in [`screen_layouts`] (layouts are added after it: not the last).
 pub fn tablet_layout() -> usize {
     screen_layouts().iter().position(|layout| layout.id == TABLET).expect("screen_layouts.txt has the tablet")
+}
+
+/// ReuzPlay: the tablet standing on the dashboard (a dashboard set of its own, or on a set's toy spot), its texture
+/// its own so it can show another app than the hanging one ([`TABLET`]): Tablet 2 in the cab's Settings › Screens.
+pub const TABLET_2: &str = "tablet-2";
+
+/// The tablets, in the order the cab's Settings name them: Tablet 1 (hanging), Tablet 2 (standing).
+pub const TABLETS: usize = 2;
+
+/// Which tablet (0: Tablet 1, the hanging one; 1: Tablet 2, the standing one) the layout at `index` is, if it's one.
+pub fn tablet_of(index: usize) -> Option<usize> {
+    match screen_layouts().get(index)?.id {
+        TABLET => Some(0),
+        TABLET_2 => Some(1),
+        _ => None,
+    }
+}
+
+/// Whether the layout at `index` is one of the tablets' ([`tablet_of`]).
+pub fn is_tablet(index: usize) -> bool {
+    tablet_of(index).is_some()
+}
+
+/// The layout the app is told for the layout at `index`: [`TABLET`]'s for either tablet (both the same iPad, laid out
+/// alike: the page told one and then the other would be laid out again each time), else its own.
+pub fn told_layout(index: usize) -> usize {
+    if is_tablet(index) { tablet_layout() } else { index }
+}
+
+/// ReuzPlay: the most parts ("regions") a frame has, each [`FRAME_WIDTH`] wide side by side: the truck's own screen's
+/// (region 0), and one for each tablet showing an app of its own.
+pub const MAX_REGIONS: u32 = 1 + TABLETS as u32;
+
+/// Which part of the frame each screen shows (ReuzPlay, the cab's Settings › Screens): how many parts the frame has,
+/// the app in each part after the first (the main screen's), and each tablet's part (0: the main screen's, the same
+/// picture as the truck's own screen).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScreenRegions<T> {
+    pub apps: Vec<T>,
+    pub tablets: [u32; TABLETS],
+}
+
+impl<T> ScreenRegions<T> {
+    /// The frame's parts: the main screen's and the apps'.
+    pub fn count(&self) -> u32 {
+        1 + self.apps.len() as u32
+    }
+}
+
+/// The frame's parts for the apps the tablets are to show (`None`: the main screen's picture), when they can show their
+/// own (`own`: the truck's own screen shows ReuzPlay, not a tablet nor a bus's screen): a part for each app, in the
+/// tablets' order, one only for the same app on both (an app is drawn once).
+pub fn screen_regions<T: PartialEq + Clone>(chosen: &[Option<T>; TABLETS], own: bool) -> ScreenRegions<T> {
+    let mut regions = ScreenRegions { apps: Vec::new(), tablets: [0; TABLETS] };
+    if !own {
+        return regions;
+    }
+    for (tablet, app) in chosen.iter().enumerate() {
+        let Some(app) = app else { continue };
+        let index = match regions.apps.iter().position(|other| other == app) {
+            Some(index) => index,
+            None => {
+                regions.apps.push(app.clone());
+                regions.apps.len() - 1
+            }
+        };
+        regions.tablets[tablet] = index as u32 + 1;
+    }
+    regions
+}
+
+/// The part of the frame a tablet shows: the one chosen for it (`chosen`, [`ScreenRegions::tablets`]) while it shows
+/// apps of its own (`own`: it mirrors the truck's own screen), if the frame has it (`regions` parts: a frame of before a
+/// change in their number may come still); else the main screen's.
+pub fn shown_region(own: bool, chosen: u32, regions: u32) -> u32 {
+    if own && chosen < regions { chosen } else { 0 }
 }
 
 /// WestPlay's screens mod for the game `game_id` (the SDK's: `eut2`, `ats`), in WestPlay's own folder in Documents,
@@ -340,7 +417,7 @@ fn parse_screen_layouts(text: &'static str) -> Vec<ScreenLayout> {
             let gps_scripts: Vec<&'static str> = fields.collect();
             // Only the tablet is drawn by no script: any other line without one is a mistake.
             assert!(
-                !gps_scripts.is_empty() || id == TABLET,
+                !gps_scripts.is_empty() || id == TABLET || id == TABLET_2,
                 "screen_layouts.txt: expected `id gps-script...`, got {line:?}"
             );
             // Read once, for the program's life.
@@ -519,6 +596,7 @@ pub struct HostBlock {
     pub heartbeat: AtomicU64,
     /// Generation of the shared frame texture ([`frame_texture_name`]); 0 when there is none.
     pub frame_generation: AtomicU32,
+    /// ReuzPlay: [`FRAME_WIDTH`] times the frame's parts ([`ScreenRegions::count`]).
     pub frame_width: AtomicU32,
     pub frame_height: AtomicU32,
     /// Incremented after each frame written to the shared texture.
@@ -532,6 +610,9 @@ pub struct HostBlock {
     pub interaction_toggle: AtomicU32,
     /// Each [`Keybind`]'s key ([`keybind_value`]): 0 until the app has set them, meaning none.
     pub keybinds: [AtomicU32; KEYBIND_COUNT],
+    /// ReuzPlay: the part of the frame (each [`FRAME_WIDTH`] wide, from its left: [`MAX_REGIONS`]) each tablet
+    /// ([`tablet_of`]) shows while the truck's own screen shows ReuzPlay; 0, the main screen's (the same picture).
+    pub tablet_regions: [AtomicU32; TABLETS],
 }
 
 /// What WestPlay does from the game by a key of the player's choosing (the app's settings).
@@ -1234,6 +1315,51 @@ mod tests {
         }
         // Laid out in its glass's shape (the iPad's).
         assert_eq!(page_height(tablet), 898);
+    }
+
+    #[test]
+    fn the_standing_tablet_comes_last_and_is_told_as_the_tablet() {
+        let standing = screen_layouts().iter().position(|layout| layout.id == TABLET_2).unwrap();
+        // Last: every other layout's texture keeps its height.
+        assert_eq!(standing, screen_layouts().len() - 1);
+        assert!(screen_layouts()[standing].gps_scripts.is_empty());
+        assert_eq!((tablet_of(tablet_layout()), tablet_of(standing)), (Some(0), Some(1)));
+        assert_eq!(tablet_of(0), None);
+        assert!(is_tablet(standing) && !is_tablet(0));
+        assert_eq!(told_layout(standing), tablet_layout());
+        assert_eq!(told_layout(3), 3);
+        assert_eq!(page_height(standing), 898);
+        assert!(screen_supported(standing, "vehicle.scania.s_2016"));
+        assert_eq!(screen_layout_for_texture(FRAME_WIDTH, ScreenLayout::texture_height(standing)), Some(standing));
+    }
+
+    #[test]
+    fn each_tablet_with_an_app_of_its_own_gets_a_part_of_the_frame() {
+        // Both as the main screen: one part, the main screen's.
+        let none: [Option<&str>; TABLETS] = [None, None];
+        assert_eq!(screen_regions(&none, true), ScreenRegions { apps: vec![], tablets: [0, 0] });
+        // Tablet 2 alone: the second part.
+        let regions = screen_regions(&[None, Some("weather")], true);
+        assert_eq!((regions.count(), regions.apps.clone(), regions.tablets), (2, vec!["weather"], [0, 1]));
+        // Both their own: three parts, in the tablets' order.
+        let regions = screen_regions(&[Some("spotify"), Some("weather")], true);
+        assert_eq!((regions.count(), regions.apps.clone(), regions.tablets), (3, vec!["spotify", "weather"], [1, 2]));
+        // The same app on both: drawn once.
+        let regions = screen_regions(&[Some("maps"), Some("maps")], true);
+        assert_eq!((regions.count(), regions.tablets), (2, [1, 1]));
+        // The truck's own screen not ReuzPlay's (a tablet is the main screen, or a bus's): none of their own.
+        assert_eq!(screen_regions(&[Some("spotify"), Some("weather")], false).count(), 1);
+        assert!(screen_regions(&[Some("spotify"), None], true).count() <= MAX_REGIONS);
+    }
+
+    #[test]
+    fn a_tablet_shows_its_part_only_while_the_frame_has_it() {
+        assert_eq!(shown_region(true, 2, 3), 2);
+        // A frame from before the parts changed: the main screen's.
+        assert_eq!(shown_region(true, 2, 2), 0);
+        // Not mirroring the truck's own screen (it's the main screen itself): the main screen's.
+        assert_eq!(shown_region(false, 1, 3), 0);
+        assert_eq!(shown_region(true, 0, 3), 0);
     }
 
     #[test]

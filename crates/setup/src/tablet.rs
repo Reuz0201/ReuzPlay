@@ -50,6 +50,17 @@ const NAME: &str = "westplay_tablet";
 const HANGING: &str = "westplay_tablet_hang";
 /// The one on a dashboard set's toy spot (a table's red slots: owner 2026-10-26).
 const ON_SLOT: &str = "westplay_tablet_slot";
+/// ReuzPlay: the glass's materials (beside `body.mat`): the hanging tablet's on the `tablet` layout's texture, the
+/// standing ones' (as a set of its own, on a set's toy spot) on the `tablet-2` layout's.
+const HANGING_SCREEN: &str = "screen";
+const STANDING_SCREEN: &str = "screen_2";
+
+/// A tablet's screen texture: its texture object (a game path) and its texture's height (its layout's).
+#[derive(Clone, Copy, Debug)]
+pub struct Screen<'a> {
+    pub texture: &'a str,
+    pub height: u32,
+}
 /// Its hookup, beside the game's (`def/vehicle/addon_hookup_storage.sii` asks mods for a file of their own so named).
 const HOOKUPS: &str = "def/vehicle/addon_hookup_storage.westplay.sii";
 /// Its accessory's name, the first of its unit name's parts: each a token, 12 characters at the most (the game
@@ -184,13 +195,15 @@ const PIECE_INDEX_AT: usize = 24;
 
 /// The tablet's files, for `spots` (the trucks' slots for it: [`trucks`], the game's and its mods'): its models
 /// (standing, and hanging for each truck's hanging point's pitch in `pitches`: [`hanging_pitches`], none for a
-/// truck not in it), materials and texture, its icon, and each spot's accessory. `screen_texture` is the `tablet`
-/// layout's texture object (a game path), `texture_height` its texture's height.
+/// truck not in it), materials and texture, its icon, and each spot's accessory. `hanging` is the `tablet` layout's
+/// screen (its texture object, a game path, and its texture's height), `standing` the `tablet-2` layout's (ReuzPlay: the
+/// tablet standing on the dashboard, as a set of its own or on a set's toy spot, Tablet 2 in the cab's Settings ›
+/// Screens, on a texture of its own so it can show another app than the hanging one).
 pub fn files(
     spots: &[Spot],
     pitches: &BTreeMap<String, f32>,
-    screen_texture: &str,
-    texture_height: u32,
+    hanging_screen: Screen<'_>,
+    standing: Screen<'_>,
 ) -> Result<Vec<(String, Vec<u8>)>, String> {
     if spots.is_empty() {
         return Err("no truck with hanging items or dashboard sets".into());
@@ -199,13 +212,14 @@ pub fn files(
     let hanging: BTreeSet<i32> =
         spots.iter().filter(|spot| spot.slot == Slot::Hanging).map(|spot| tenths(&spot.truck)).collect();
     let mut files = vec![
-        (format!("{DIR}/{NAME}.pmg"), model(texture_height, Origin::Base(ON_A_SET))?),
-        (format!("{DIR}/{NAME}.pmd"), descriptor()?),
-        (format!("{DIR}/{ON_SLOT}.pmg"), model(texture_height, Origin::Base(TOWARD_DRIVER))?),
-        (format!("{DIR}/{ON_SLOT}.pmd"), descriptor()?),
+        (format!("{DIR}/{NAME}.pmg"), model(standing.height, Origin::Base(ON_A_SET))?),
+        (format!("{DIR}/{NAME}.pmd"), descriptor(STANDING_SCREEN)?),
+        (format!("{DIR}/{ON_SLOT}.pmg"), model(standing.height, Origin::Base(TOWARD_DRIVER))?),
+        (format!("{DIR}/{ON_SLOT}.pmd"), descriptor(STANDING_SCREEN)?),
         (HOOKUPS.to_owned(), hookup().into_bytes()),
         (format!("{DIR}/body.mat"), body_material().into_bytes()),
-        (format!("{DIR}/screen.mat"), screen_material(screen_texture).into_bytes()),
+        (format!("{DIR}/{HANGING_SCREEN}.mat"), screen_material(hanging_screen.texture).into_bytes()),
+        (format!("{DIR}/{STANDING_SCREEN}.mat"), screen_material(standing.texture).into_bytes()),
         (format!("{DIR}/{NAME}.tobj"), crate::game_mod::tobj(&format!("/{DIR}/{NAME}.dds"))),
         (format!("{DIR}/{NAME}.dds"), SOURCE_DDS.to_vec()),
         (format!("{ICON_DIR}/{NAME}.mat"), crate::game_mod::material(NAME).into_bytes()),
@@ -214,8 +228,8 @@ pub fn files(
     ];
     for &pitch in &hanging {
         let name = hanging_model(pitch);
-        files.push((format!("{DIR}/{name}.pmg"), model(texture_height, Origin::Top(pitch as f32 / 10.0))?));
-        files.push((format!("{DIR}/{name}.pmd"), descriptor()?));
+        files.push((format!("{DIR}/{name}.pmg"), model(hanging_screen.height, Origin::Top(pitch as f32 / 10.0))?));
+        files.push((format!("{DIR}/{name}.pmd"), descriptor(HANGING_SCREEN)?));
     }
     for spot in spots.iter().filter(|spot| !vehicle_apart(&spot.truck)) {
         let model = match spot.slot {
@@ -784,8 +798,9 @@ fn model(texture_height: u32, origin: Origin) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// The model's descriptor: Kedi739's, its look and variant `default` (as a toy's), naming its two materials.
-fn descriptor() -> Result<Vec<u8>, String> {
+/// The model's descriptor: Kedi739's, its look and variant `default` (as a toy's), naming its two materials: the
+/// body's and its glass's, `screen` (the material's name in the tablet's folder: [`HANGING_SCREEN`], [`STANDING_SCREEN`]).
+fn descriptor(screen: &str) -> Result<Vec<u8>, String> {
     // Counts: version, materials, looks, pieces, variants, parts, attributes, a variant's values' bytes; then the
     // strings' bytes and where the looks, variants, parts' ranges, variants' values, attributes, materials and
     // strings are.
@@ -794,7 +809,7 @@ fn descriptor() -> Result<Vec<u8>, String> {
         return Err("the tablet's descriptor isn't laid out as read".into());
     }
     let default = string_to_token("default").ok_or("no token")?;
-    let materials = [format!("/{DIR}/body.mat"), format!("/{DIR}/screen.mat")];
+    let materials = [format!("/{DIR}/body.mat"), format!("/{DIR}/{screen}.mat")];
     let strings_at = 0x6c + 4 * materials.len();
     let mut out = SOURCE_PMD[..0x6c].to_vec();
     for at in [header[9] as usize, header[10] as usize] {
@@ -836,6 +851,28 @@ mod tests {
     use westplay_mapdata::files::Mount;
 
     const HEIGHT: u32 = FRAME_HEIGHT + 7;
+    const HANGING_TEXTURE: Screen<'static> = Screen { texture: "/material/ui/westplay/screen_tablet.tobj", height: HEIGHT };
+    const STANDING: Screen<'static> =
+        Screen { texture: "/material/ui/westplay/screen_tablet_2.tobj", height: FRAME_HEIGHT + 10 };
+
+    #[test]
+    fn the_standing_tablets_glass_shows_its_own_texture() {
+        let spots = [Spot::new("daf.xf", Slot::Hanging), Spot::new("daf.xf", Slot::DashboardSet)];
+        let files = files(&spots, &BTreeMap::new(), HANGING_TEXTURE, STANDING).unwrap();
+        let text = |path: &str| {
+            let (_, bytes) = files.iter().find(|(name, _)| name == path).unwrap();
+            String::from_utf8(bytes.clone()).unwrap()
+        };
+        assert!(text(&format!("{DIR}/screen.mat")).contains("screen_tablet.tobj"));
+        assert!(text(&format!("{DIR}/screen_2.mat")).contains("screen_tablet_2.tobj"));
+        // The standing models (as a set of its own, on a set's toy spot) name the second; the hanging one the first.
+        let names_standing = |model: &str| {
+            let (_, pmd) = files.iter().find(|(name, _)| *name == format!("{DIR}/{model}.pmd")).unwrap();
+            pmd.windows(b"screen_2.mat".len()).any(|window| window == b"screen_2.mat")
+        };
+        assert!(names_standing(NAME) && names_standing(ON_SLOT));
+        assert!(!names_standing(HANGING));
+    }
 
     /// The tablet's height (its body's, standing as made): 17.9 cm, an iPad Air's width.
     fn tablet_height() -> f32 {
@@ -1051,7 +1088,7 @@ mod tests {
 
     #[test]
     fn its_descriptor_names_its_two_materials_as_a_toys_look() {
-        let pmd = descriptor().unwrap();
+        let pmd = descriptor(HANGING_SCREEN).unwrap();
         assert_eq!(word(&pmd, 1).unwrap(), 2);
         let default = string_to_token("default").unwrap().to_le_bytes();
         assert_eq!(&pmd[0x40..0x48], default);
@@ -1063,6 +1100,10 @@ mod tests {
         };
         assert_eq!(material(0), "/vehicle/truck/upgrade/westplay_tablet/body.mat");
         assert_eq!(material(1), "/vehicle/truck/upgrade/westplay_tablet/screen.mat");
+        // ReuzPlay: the standing tablet's glass on its own.
+        let standing = descriptor(STANDING_SCREEN).unwrap();
+        let at = word(&standing, 0x6c / 4 + 1).unwrap() as usize;
+        assert!(standing[at..].starts_with(b"/vehicle/truck/upgrade/westplay_tablet/screen_2.mat\0"));
         assert_eq!(pmd.len(), 0x6c + 8 + word(&pmd, 8).unwrap() as usize);
     }
 
@@ -1095,7 +1136,7 @@ mod tests {
             ]
         );
         let pitches = BTreeMap::from([("daf.xf".to_owned(), -5.0)]);
-        let files = files(&spots, &pitches, "/material/ui/westplay/screen_tablet.tobj", HEIGHT).unwrap();
+        let files = files(&spots, &pitches, HANGING_TEXTURE, STANDING).unwrap();
         let defs: Vec<&str> =
             files.iter().map(|(path, _)| path.as_str()).filter(|path| path.starts_with("def/")).collect();
         assert_eq!(
@@ -1231,7 +1272,7 @@ mod tests {
         assert_eq!(mod_trucks, hanging(&["daf.xf", "hw.actros_l", "jasper.daf_2021"]));
         // Their vehicles left out where the accessories are written too, whatever list they come in by.
         let given =
-            files(&hanging(&[&first, &second, "daf.xf", "setradt531"]), &BTreeMap::new(), "/s.tobj", HEIGHT).unwrap();
+            files(&hanging(&[&first, &second, "daf.xf", "setradt531"]), &BTreeMap::new(), HANGING_TEXTURE, STANDING).unwrap();
         let written: Vec<&String> =
             given.iter().map(|(path, _)| path).filter(|path| path.starts_with("def/vehicle/truck/")).collect();
         assert_eq!(

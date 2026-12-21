@@ -40,3 +40,7 @@ ob-gps            ui/dashboard/gps.dlc_toys.sii
 # 512 x 256 surface the mod draws at 1024 x 512, of which their displays show the whole.
 scania-touring    ui/dashboard/scania_touring_23_gps.sii
 man-lions-24      ui/dashboard/man_lions_24_gps.sii
+# ReuzPlay (2026-12-21): the tablet standing on the dashboard (a dashboard set of its own, or on a set's toy spot), a
+# texture of its own so it can show another app than the hanging one (`tablet`): crates/setup tablet.rs. Last, so every
+# other layout's texture keeps its height. The app is never told it: the plugin says `tablet` for it.
+tablet-2

@@ -25,7 +25,7 @@ use westplay_mapdata::archive::Archive;
 use westplay_mapdata::files::{GameFiles, Mount};
 use westplay_shared::{
     CAB_MARK_HEIGHT, CAB_MARK_WIDTH, PARKING_MARK_HEIGHT, PARKING_MARK_WIDTH, FRAME_HEIGHT, FRAME_WIDTH,
-    ScreenLayout, TABLET, screen_layouts,
+    ScreenLayout, TABLET, TABLET_2, screen_layouts,
 };
 
 use crate::cab_mark;
@@ -318,8 +318,20 @@ pub fn build(
         files.push((format!("{SCREEN_DIR}/{texture}.tobj"), tobj(&format!("/{SCREEN_DIR}/{texture}.dds"))));
         files.push((format!("{SCREEN_DIR}/{texture}.dds"), transparent_dds(FRAME_WIDTH, rows)));
         // WestPlay's tablet: its model shows the texture (no script draws it), whole or missing.
+        // ReuzPlay: the standing tablet's texture (`tablet-2`), its model made with the hanging one's below.
+        if layout.id == TABLET_2 {
+            continue;
+        }
         if layout.id == TABLET {
             let screen = format!("/{SCREEN_DIR}/{texture}.tobj");
+            let standing_index =
+                screen_layouts().iter().position(|layout| layout.id == TABLET_2).expect("screen_layouts.txt has it");
+            let standing_screen = format!("/{SCREEN_DIR}/{}.tobj", texture_name(&screen_layouts()[standing_index]));
+            let hanging = crate::tablet::Screen { texture: &screen, height: rows };
+            let standing = crate::tablet::Screen {
+                texture: &standing_screen,
+                height: ScreenLayout::texture_height(standing_index),
+            };
             let trucks = crate::tablet::trucks(game).map(|own| {
                 let all: std::collections::BTreeSet<crate::tablet::Spot> =
                     own.into_iter().chain(mod_trucks.iter().cloned()).collect();
@@ -328,14 +340,14 @@ pub fn build(
             // Each truck's hanging point's pitch, from its interiors in the game (a mod truck's aren't there: none).
             let made = trucks.and_then(|trucks| {
                 let pitches = crate::tablet::hanging_pitches(game, &trucks);
-                crate::tablet::files(&trucks, &pitches, &screen, ScreenLayout::texture_height(index))
+                crate::tablet::files(&trucks, &pitches, hanging, standing)
             });
             match made {
                 Ok(tablet) => {
                     files.extend(tablet);
-                    built.patched.push(layout.id);
+                    built.patched.extend([layout.id, TABLET_2]);
                 }
-                Err(_) => built.missing.push(layout.id),
+                Err(_) => built.missing.extend([layout.id, TABLET_2]),
             }
             continue;
         }
@@ -430,7 +442,7 @@ fn game_screen_scripts(game: &GameFiles, index: usize) -> Result<Vec<(String, Ve
 /// Whether the layout at `index` is a screen the game draws itself ([`game_screen_scripts`]).
 fn game_screen(index: usize) -> bool {
     let id = screen_layouts()[index].id;
-    id != TABLET && !OWN_SCREENS.iter().any(|own| own.layout == id)
+    id != TABLET && id != TABLET_2 && !OWN_SCREENS.iter().any(|own| own.layout == id)
 }
 
 /// The coaches' screens files ([`BUS_SCREENS`]) made [`BUS_SIZE`], of those whose script's layout is among `patched`

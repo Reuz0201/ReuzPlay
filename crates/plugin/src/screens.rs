@@ -20,6 +20,11 @@
 //! alone, whatever the target: the tablet's only so, a truck screen's too. When WestPlay is switched off, the app is
 //! not running, or the truck isn't one WestPlay supports on this screen (most trucks share the stock one),
 //! it is made fully transparent, so the game's original screen shows through.
+//!
+//! ReuzPlay: two tablets, the hanging one (`westplay_shared::TABLET`) and the standing one (`TABLET_2`), each its own
+//! texture, both said to the app as the tablet. While they mirror the truck's own screen, each shows the part of the
+//! frame the app chose for it (`HostBlock::tablet_regions`, from the cab's Settings › Screens): the app's frames are
+//! then a part per screen showing an app of its own, side by side, the truck's own screen's first.
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -27,7 +32,7 @@ use std::sync::{LazyLock, Mutex};
 
 use westplay_shared::{
     CAB_MARK_HEIGHT, CAB_MARK_WIDTH, PARKING_MARK_HEIGHT, PARKING_MARK_WIDTH, FRAME_HEIGHT, FRAME_WIDTH,
-    ScreenLayout, TABLET, TRUCK_SUPPORTED, TRUCK_UNSUPPORTED, screen_layout_for_texture, screen_layouts,
+    ScreenLayout, TRUCK_SUPPORTED, TRUCK_UNSUPPORTED, screen_layout_for_texture, screen_layouts,
     screen_supported,
 };
 use windows::Win32::Graphics::Direct3D11::{
@@ -57,6 +62,8 @@ struct ScreenTexture {
     height: u32,
     /// Version of the app frame last copied into it, [`TRANSPARENT`], or 0 for the mod's initial content.
     version: u64,
+    /// ReuzPlay: the part of the frame last copied into it (`westplay_shared::shown_region`).
+    region: u32,
     last_used: u64,
 }
 
@@ -326,8 +333,8 @@ pub unsafe fn on_view_created(resource: *mut c_void, view: *mut c_void) {
         };
         kept.0.push(KeptView { view: view.clone(), texture, height: desc.Height, layout });
         slot.store(view.as_raw() as usize, Ordering::Release);
-        if id == TABLET {
-            log!("tablet: its screen texture's view made ({} kept)", kept.0.len());
+        if westplay_shared::is_tablet(layout) {
+            log!("tablet: its screen texture's view made ({id}, {} kept)", kept.0.len());
         } else {
             log!("screen: {id}'s texture view made ({} kept)", kept.0.len());
         }
@@ -355,7 +362,7 @@ unsafe fn refresh_kept(context: *mut c_void, views: &[*mut c_void]) {
                 .map(|kept| (kept.texture.clone(), kept.height, kept.layout));
             let Some((texture, height, layout)) = found else { continue };
             // A truck's screen drawn into a target WestPlay didn't look in before: said once a truck, with the target.
-            if layout != westplay_shared::tablet_layout()
+            if !westplay_shared::is_tablet(layout)
                 && !CURRENT_IS_CANDIDATE.load(Ordering::Relaxed)
                 && !OTHER_TARGET_SAID.swap(true, Ordering::AcqRel)
             {
@@ -392,8 +399,8 @@ fn release_views() {
                 let _ = slot.compare_exchange(address, 0, Ordering::AcqRel, Ordering::Acquire);
             }
             let id = screen_layouts()[kept.layout].id;
-            if id == TABLET {
-                log!("tablet: a view of its screen let go");
+            if westplay_shared::is_tablet(kept.layout) {
+                log!("tablet: a view of its screen let go ({id})");
             } else {
                 log!("screen: a view of {id}'s texture let go");
             }
@@ -416,7 +423,7 @@ unsafe fn refresh(context: &ID3D11DeviceContext, texture: ID3D11Texture2D, heigh
             None => {
                 let id = screen_layouts()[layout].id;
                 log!("screen texture loaded: {id} ({} in use)", state.screens.len() + 1);
-                state.screens.push(ScreenTexture { texture, height, version: 0, last_used: frame });
+                state.screens.push(ScreenTexture { texture, height, version: 0, region: 0, last_used: frame });
                 state.screens.len() - 1
             }
         };
@@ -430,7 +437,8 @@ unsafe fn refresh(context: &ID3D11DeviceContext, texture: ID3D11Texture2D, heigh
         let screen = &mut state.screens[index];
         // A truck's id can't be read while the telemetry thread writes it: the last answer stands meanwhile.
         let truck = bridge::get().and_then(|b| b.plugin.truck.read());
-        let tablet = layout == westplay_shared::tablet_layout();
+        // Either tablet (ReuzPlay: the hanging one and the standing one, each its own texture).
+        let tablet = westplay_shared::is_tablet(layout);
         let supported =
             truck.as_ref().map_or_else(on_supported_truck, |truck| screen_supported(layout, truck.id.as_str()));
         // A bus: its own screen's layout says so, the tablet beside it is told by that.
@@ -504,10 +512,17 @@ unsafe fn refresh(context: &ID3D11DeviceContext, texture: ID3D11Texture2D, heigh
             (here || mirror) && bridge::get().is_some_and(|b| b.host.screen_enabled.load(Ordering::Acquire) == 1);
         let latest = if enabled { state.frames.update(&device, context) } else { None };
         match latest {
-            Some((latest, version)) => {
-                if screen.version != version {
-                    copy_frame(context, &screen.texture, screen.height, &latest);
+            Some((latest, version, regions)) => {
+                // ReuzPlay: a tablet mirroring the truck's own screen shows the part of the frame chosen for it (an app
+                // of its own, the cab's Settings › Screens), else the main screen's.
+                let chosen = westplay_shared::tablet_of(layout)
+                    .zip(bridge::get())
+                    .map_or(0, |(which, bridge)| bridge.host.tablet_regions[which].load(Ordering::Acquire));
+                let region = westplay_shared::shown_region(mirror, chosen, regions);
+                if screen.version != version || screen.region != region {
+                    copy_frame(context, &screen.texture, screen.height, &latest, region);
                     screen.version = version;
+                    screen.region = region;
                 }
             }
             None => {
@@ -538,9 +553,11 @@ unsafe fn refresh(context: &ID3D11DeviceContext, texture: ID3D11Texture2D, heigh
             // Never the mirroring tablet: the page stays laid out for the truck's own screen.
             let on_it = (here || !lately) && !given_up && !mirror;
             if on_it {
-                let published = layout as u32 + 1;
+                // Either tablet said as the tablet (ReuzPlay: both laid out alike, `told_layout`).
+                let told = westplay_shared::told_layout(layout);
+                let published = told as u32 + 1;
                 if plugin.screen_layout.swap(published, Ordering::AcqRel) != published {
-                    log!("screen layout: {}", screen_layouts()[layout].id);
+                    log!("screen layout: {}", screen_layouts()[told].id);
                 }
             }
             // The cab drawn, for the camera system: not by the tablet in a truck whose cab has its mark (the tablet
@@ -553,21 +570,30 @@ unsafe fn refresh(context: &ID3D11DeviceContext, texture: ID3D11Texture2D, heigh
     }
 }
 
-/// Copies an app frame ([`FRAME_WIDTH`] x [`FRAME_HEIGHT`]) into a screen texture of the given height,
-/// repeating the frame's bottom row in the texture's extra rows.
+/// Copies an app frame's part `region` ([`FRAME_WIDTH`] x [`FRAME_HEIGHT`], from the frame's left: ReuzPlay's frames
+/// have one for each screen showing an app of its own) into a screen texture of the given height, repeating its bottom
+/// row in the texture's extra rows.
 ///
 /// # Safety
 /// As [`refresh`]: live textures of the game's device, `height` the screen texture's.
-unsafe fn copy_frame(context: &ID3D11DeviceContext, screen: &ID3D11Texture2D, height: u32, frame: &ID3D11Texture2D) {
-    // SAFETY: the game's live context and textures (the caller's contract); the frame is the screen's width,
-    // and rows past it repeat its last row, within the screen's height.
+unsafe fn copy_frame(
+    context: &ID3D11DeviceContext,
+    screen: &ID3D11Texture2D,
+    height: u32,
+    frame: &ID3D11Texture2D,
+    region: u32,
+) {
+    // SAFETY: the game's live context and textures (the caller's contract); the part is the screen's width, within the
+    // frame (`region` among its parts: `shown_region`), and rows past it repeat its last row, within the screen's height.
     unsafe {
-        context.CopySubresourceRegion(screen, 0, 0, 0, 0, frame, 0, None);
+        let (left, right) = (region * FRAME_WIDTH, (region + 1) * FRAME_WIDTH);
+        let part = D3D11_BOX { left, top: 0, front: 0, right, bottom: FRAME_HEIGHT, back: 1 };
+        context.CopySubresourceRegion(screen, 0, 0, 0, 0, frame, 0, Some(&part));
         let bottom_row = D3D11_BOX {
-            left: 0,
+            left,
             top: FRAME_HEIGHT - 1,
             front: 0,
-            right: FRAME_WIDTH,
+            right,
             bottom: FRAME_HEIGHT,
             back: 1,
         };
