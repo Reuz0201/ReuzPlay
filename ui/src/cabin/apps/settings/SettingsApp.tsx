@@ -18,7 +18,7 @@ import {
   useSafari,
 } from '../safari/safari'
 import { timeframeName } from '../safari/SafariApp'
-import { DASHBOARD_WIDGETS, type DashboardWidget, FRAME_RATES, useCabin, useLive } from '../../state/store'
+import { DASHBOARD_WIDGETS, type DashboardWidget, FRAME_RATES, RESOLUTIONS, useCabin, useLive } from '../../state/store'
 import { useScreensText, useText } from '../../state/text'
 import { TABLET_APPS, type TabletChoice } from '../../state/regions'
 import { TEXT_SIZES } from '../../state/textSize'
@@ -332,6 +332,8 @@ function AppearancePage() {
   const setReduceTransparency = useCabin((state) => state.setReduceTransparency)
   const frameRate = useCabin((state) => state.frameRate)
   const setFrameRate = useCabin((state) => state.setFrameRate)
+  const resolution = useCabin((state) => state.resolution)
+  const setResolution = useCabin((state) => state.setResolution)
   const open = useSettings((state) => state.open)
   return (
     <Page title={text.settings.appearance}>
@@ -371,6 +373,17 @@ function AppearancePage() {
             label={`${fps} ${text.settings.framesPerSecond}`}
             on={frameRate === fps}
             onPick={() => setFrameRate(fps)}
+          />
+        ))}
+      </Group>
+      {/* ReuzPlay: how sharply the cab screen is drawn, 1080p or 720p (store.ts resolution). */}
+      <Group header={text.settings.resolution} footer={text.settings.resolutionFooter}>
+        {RESOLUTIONS.map((lines) => (
+          <CheckRow
+            key={lines}
+            label={`${lines}p`}
+            on={resolution === lines}
+            onPick={() => setResolution(lines)}
           />
         ))}
       </Group>

@@ -465,6 +465,9 @@ export const strings: Strings = {
     frameRate: 'Bildfrekvens',
     framesPerSecond: 'fps',
     frameRateFooter: 'Hur ofta skärmen i hytten ritas om. 60 är mjukare; 30 belastar grafikkortet mindre.',
+    resolution: 'Upplösning',
+    resolutionFooter:
+      'Hur skarpt skärmen i hytten ritas. 1080p är skarpare; 720p belastar grafikkortet mindre. Gäller från nästa gång ReuzPlay startar.',
     brightness: 'Ljusstyrka',
     textSizeAbout: 'ReuzPlays appar anpassar sig efter den textstorlek du väljer nedan.',
     wallpaper: 'Bakgrundsbild',

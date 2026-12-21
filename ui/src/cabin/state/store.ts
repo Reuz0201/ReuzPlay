@@ -122,6 +122,9 @@ interface CabinState {
   /** ReuzPlay: what Tablet 1 and Tablet 2 show (Settings › Screens): an app of their own, or the main screen's picture
    * (`null`, as before). Kept; told to the host, which lays the page out for them (state/regions.ts). */
   tablets: TabletChoices
+  /** ReuzPlay: how sharply the host draws the screen (Settings › Appearance › Resolution), its lines: 1080 (the
+   * game's screen textures' own) by default, or 720 to take less of the GPU. The host uses it from its next start. */
+  resolution: Resolution
   power: PowerState
   /**
    * The screen is handed back to the truck (its stock screen shows, with ReuzPlay's button to come back),
@@ -149,6 +152,7 @@ interface CabinState {
   setFrameRate(fps: FrameRate): void
   /** A tablet's choice (0: Tablet 1, the hanging one; 1: Tablet 2, the standing one), in Settings › Screens. */
   setTablet(tablet: 0 | 1, choice: TabletChoice): void
+  setResolution(lines: Resolution): void
   setOemMode(mode: OemMode): void
   /** The player's choice, in Settings: applied, and kept with ReuzPlay's settings. */
   chooseOemMode(mode: OemMode): void
@@ -171,6 +175,7 @@ type Persisted = Pick<
   | 'brightness'
   | 'frameRate'
   | 'tablets'
+  | 'resolution'
 >
 
 const ALL_WIDGETS: Record<DashboardWidget, boolean> = { nowPlaying: true, destination: true, weather: true }
@@ -197,6 +202,7 @@ export const useCabin = create<CabinState>()(
       brightness: 1,
       frameRate: 30,
       tablets: SAME_AS_MAIN,
+      resolution: 1080,
       power: INITIAL_POWER,
       navigate: (action) => set((state) => ({ navigation: navigate(state.navigation, action) })),
       setAppearanceMode: (appearanceMode) => set({ appearanceMode }),
@@ -233,6 +239,7 @@ export const useCabin = create<CabinState>()(
           tablets[tablet] = choice
           return { tablets: toTabletChoices(tablets) }
         }),
+      setResolution: (resolution) => set({ resolution: toResolution(resolution) }),
       setOemMode: (oemMode) => set({ oemMode }),
       chooseOemMode: (oemMode) => {
         set({ oemMode })
@@ -276,6 +283,7 @@ export const useCabin = create<CabinState>()(
         brightness: state.brightness,
         frameRate: state.frameRate,
         tablets: state.tablets,
+        resolution: state.resolution,
       }),
       // Stored data comes from an earlier version of ReuzPlay (or was edited): keep only what is valid.
       merge: (stored, current) => ({ ...current, ...sanitize(stored as Partial<Persisted> | undefined) }),
@@ -316,12 +324,22 @@ function sanitize(stored: Partial<Persisted> | undefined): Partial<Persisted> {
   }
   if (stored.frameRate !== undefined) result.frameRate = toFrameRate(stored.frameRate)
   if (stored.tablets !== undefined) result.tablets = toTabletChoices(stored.tablets)
+  if (stored.resolution !== undefined) result.resolution = toResolution(stored.resolution)
   return result
 }
 
 /** The frame rates the player may choose. */
 export const FRAME_RATES = [30, 60] as const
 export type FrameRate = (typeof FRAME_RATES)[number]
+
+/** ReuzPlay: the resolutions the player may choose, by their lines. */
+export const RESOLUTIONS = [1080, 720] as const
+export type Resolution = (typeof RESOLUTIONS)[number]
+
+/** A resolution kept or asked for, as one of RESOLUTIONS (1080 for anything else). */
+export function toResolution(lines: unknown): Resolution {
+  return lines === 720 ? 720 : 1080
+}
 
 /** A frame rate kept or asked for, as one of FRAME_RATES (30 for anything else). */
 export function toFrameRate(fps: unknown): FrameRate {
@@ -477,11 +495,14 @@ export function connectHost(now: () => number = () => performance.now()): () => 
   // ReuzPlay: what the tablets show, for the host to lay the page out for: as the page connects, and as it changes.
   const reportTablets = () => postToHost({ type: 'screens', tablets: useCabin.getState().tablets })
   reportTablets()
+  const reportResolution = () => postToHost({ type: 'resolution', lines: useCabin.getState().resolution })
+  reportResolution()
   const stopReports = useCabin.subscribe((state, previous) => {
     if (state.truckScreen !== previous.truckScreen) report()
     if (state.brightness !== previous.brightness) reportBrightness()
     if (state.frameRate !== previous.frameRate) reportFrameRate()
     if (state.tablets !== previous.tablets) reportTablets()
+    if (state.resolution !== previous.resolution) reportResolution()
   })
   // The field selected, for the player's own keyboard to type into (the host passes it to the game plugin).
   const reportSelection = () => postToHost({ type: 'typing', selection: useKeyboard.getState().selection })

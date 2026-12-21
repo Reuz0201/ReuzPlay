@@ -459,6 +459,9 @@ export const strings: Strings = {
     frameRate: 'Frame Rate',
     framesPerSecond: 'fps',
     frameRateFooter: 'How often the screen in the cab is redrawn. 60 is smoother; 30 takes less of your graphics card.',
+    resolution: 'Resolution',
+    resolutionFooter:
+      'How sharply the screen in the cab is drawn. 1080p is sharper; 720p takes less of your graphics card. Applies the next time ReuzPlay starts.',
     brightness: 'Brightness',
     textSizeAbout: 'ReuzPlay’s apps will adjust to your preferred reading size below.',
     wallpaper: 'Wallpaper',

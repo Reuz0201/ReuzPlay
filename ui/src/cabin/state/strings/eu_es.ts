@@ -477,6 +477,9 @@ export const strings: Strings = {
     frameRate: 'Fotograma-tasa',
     framesPerSecond: 'FPS',
     frameRateFooter: 'Kabinako pantaila zenbatero marrazten den. 60 leunagoa da; 30ek gutxiago kargatzen du txartel grafikoa.',
+    resolution: 'Bereizmena',
+    resolutionFooter:
+      'Kabinako pantaila zein zorrotz marrazten den. 1080p zorrotzagoa da; 720p-k gutxiago eskatzen dio txartel grafikoari. ReuzPlay berriro irekitzean aplikatzen da.',
     brightness: 'Distira',
     textSizeAbout: 'ReuzPlay-ren aplikazioak behean aukeratzen duzun irakurketa-tamainara egokituko dira.',
     wallpaper: 'Horma-papera',

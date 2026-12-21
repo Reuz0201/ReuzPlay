@@ -461,6 +461,9 @@ export const strings: Strings = {
     frameRate: 'Tốc độ khung hình',
     framesPerSecond: 'fps',
     frameRateFooter: 'Tần suất màn hình trong cabin được vẽ lại. 60 mượt hơn; 30 ít tốn card đồ họa hơn.',
+    resolution: 'Độ phân giải',
+    resolutionFooter:
+      'Màn hình trong cabin được vẽ sắc nét đến đâu. 1080p sắc nét hơn; 720p đỡ tốn card đồ họa hơn. Áp dụng từ lần khởi động ReuzPlay tiếp theo.',
     brightness: 'Độ sáng',
     textSizeAbout: 'Các ứng dụng của ReuzPlay sẽ điều chỉnh theo cỡ chữ đọc bạn chọn dưới đây.',
     wallpaper: 'Hình nền',

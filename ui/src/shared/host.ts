@@ -350,6 +350,8 @@ export type PageMessage =
   | { type: 'frameRate'; fps: 30 | 60 }
   /** ReuzPlay: the app each tablet is to show (Settings › Screens), Tablet 1 first; `null`: the main screen's picture. */
   | { type: 'screens'; tablets: (string | null)[] }
+  /** ReuzPlay: the cab screen's resolution chosen in its Settings, its lines: used from the host's next start. */
+  | { type: 'resolution'; lines: 720 | 1080 }
   /** Whether what's under the cursor is light: the host draws it dark there. */
   | { type: 'cursorLight'; light: boolean }
   /** Where the host's cursor may be seen (page pixels): the CarPlay area, its corners round as its black ones, a

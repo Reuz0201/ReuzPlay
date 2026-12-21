@@ -474,6 +474,9 @@ export const strings: Strings = {
     frameRate: 'Kaadrisagedus',
     framesPerSecond: 'fps',
     frameRateFooter: 'Kui tihti kabiini ekraani uuesti joonistatakse. 60 on sujuvam; 30 koormab graafikakaarti vähem.',
+    resolution: 'Eraldusvõime',
+    resolutionFooter:
+      'Kui teravalt kabiini ekraani joonistatakse. 1080p on teravam; 720p koormab graafikakaarti vähem. Kehtib ReuzPlay järgmisest käivitusest.',
     brightness: 'Heledus',
     textSizeAbout: 'ReuzPlay rakendused kohanduvad allpool valitud lugemissuurusega.',
     wallpaper: 'Taustapilt',

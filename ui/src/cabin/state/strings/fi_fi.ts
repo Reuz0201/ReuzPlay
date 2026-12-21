@@ -485,6 +485,9 @@ export const strings: Strings = {
     frameRate: 'Kuvataajuus',
     framesPerSecond: 'fps',
     frameRateFooter: 'Kuinka usein ohjaamon näyttö piirretään uudelleen. 60 on sulavampi; 30 kuormittaa näytönohjainta vähemmän.',
+    resolution: 'Tarkkuus',
+    resolutionFooter:
+      'Kuinka terävästi ohjaamon näyttö piirretään. 1080p on terävämpi; 720p kuormittaa näytönohjainta vähemmän. Tulee voimaan, kun ReuzPlay käynnistetään seuraavan kerran.',
     brightness: 'Kirkkaus',
     textSizeAbout: 'ReuzPlayn apit mukautuvat alta valitsemaasi lukukokoon.',
     wallpaper: 'Taustakuva',

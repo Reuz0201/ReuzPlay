@@ -475,6 +475,9 @@ export const strings: Strings = {
     frameRate: 'Liczba klatek',
     framesPerSecond: 'kl./s',
     frameRateFooter: 'Jak często ekran w kabinie jest odświeżany. 60 jest płynniejsze; 30 mniej obciąża kartę graficzną.',
+    resolution: 'Rozdzielczość',
+    resolutionFooter:
+      'Jak ostro rysowany jest ekran w kabinie. 1080p jest ostrzejsze; 720p mniej obciąża kartę graficzną. Obowiązuje od następnego uruchomienia ReuzPlay.',
     brightness: 'Jasność',
     textSizeAbout: 'Aplikacje ReuzPlay dostosują się do preferowanej wielkości tekstu wybranej poniżej.',
     wallpaper: 'Tapeta',

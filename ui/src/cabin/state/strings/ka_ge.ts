@@ -465,6 +465,9 @@ export const strings: Strings = {
     frameRate: 'კადრების სიხშირე',
     framesPerSecond: 'fps',
     frameRateFooter: 'რამდენად ხშირად ხდება კაბინის ეკრანის გადახატვა. 60 უფრო გლუვია; 30 ნაკლებად ტვირთავს ვიდეობარათს.',
+    resolution: 'გარჩევადობა',
+    resolutionFooter:
+      'რამდენად მკაფიოდ იხატება ეკრანი კაბინაში. 1080p უფრო მკაფიოა; 720p ნაკლებად ტვირთავს ვიდეობარათს. მოქმედებს ReuzPlay-ის შემდეგი გაშვებიდან.',
     brightness: 'სიკაშკაშე',
     textSizeAbout: 'ReuzPlay-ის აპები ქვემოთ არჩეულ ზომას მოერგება.',
     wallpaper: 'ფონი',

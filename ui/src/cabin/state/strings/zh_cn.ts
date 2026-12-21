@@ -461,6 +461,9 @@ export const strings: Strings = {
     frameRate: '帧率',
     framesPerSecond: '帧/秒',
     frameRateFooter: '驾驶室屏幕重绘的频率。60 更流畅；30 占用的显卡资源更少。',
+    resolution: '分辨率',
+    resolutionFooter:
+      '驾驶室屏幕绘制得有多清晰。1080p 更清晰；720p 占用显卡更少。下次启动 ReuzPlay 时生效。',
     brightness: '亮度',
     textSizeAbout: 'ReuzPlay 的 App 将调整为你在下方选择的阅读字号。',
     wallpaper: '墙纸',

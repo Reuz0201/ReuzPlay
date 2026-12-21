@@ -22,6 +22,8 @@ export interface Settings {
    * none chosen (the cab's default wallpaper, ReuzPlay's own icons). */
   look: {
     wallpaper: string | null
+    /** ReuzPlay: the cab screen's resolution, its lines (720 or 1080; `null`: 1080), chosen in the cab's Settings. */
+    resolution?: number | null
     iconSet: string | null
     /** Light or dark icons, or as the screen is. */
     iconStyle: IconStyle
@@ -30,6 +32,8 @@ export interface Settings {
    * ReuzPlay picks (the game's). */
   graphics: {
     gpu: string | null
+    /** ReuzPlay: the cab screen's resolution, its lines (720 or 1080; `null`: 1080), chosen in the cab's Settings. */
+    resolution?: number | null
   }
   /** The cab's sound: its Equalizer (the cab's own Settings) and which of a coach's speakers play (here, never in
    * the cab). */
