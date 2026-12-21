@@ -3,6 +3,20 @@
 What changed in each release of ReuzPlay (and, below, of WestPlay it was forked from). The newest release's notes are
 what the app shows when it offers the update.
 
+## 1.1.0 (2026-12-21)
+- Different apps on the cab's screens: Settings › Screens chooses what Tablet 1 (the hanging one) and Tablet 2 (the
+  one standing on the dashboard) show beside the truck's own screen: the main screen's picture, as before, or an app
+  of their own (Maps, Dashboard, Spotify, Music, YouTube Music, Weather, Calendar). The tablets only show: clicks go
+  to the main screen. A music app open on the main screen says so on the tablet instead.
+- The tablet shows the truck's screen too, in a truck where ReuzPlay is on the truck's own screen.
+- Resolution in the cab's Settings: 1080p (the default, sharper) or 720p (lighter on the graphics card), from
+  ReuzPlay's next start.
+- The screen is drawn at 1920 x 1080 for the game, its layout as it was.
+- Lighter: the cab's page is drawn at most about twice the chosen Frame Rate and not at all while the screen is out of
+  the game's view; the companion's demo cab is let go while the companion is in the background.
+- After updating, install ReuzPlay into the game again (the companion offers it, the game closed): the game's plugin
+  and the mod are new and the old ones don't connect to this version.
+
 ## 1.0.0 (unreleased)
 - ReuzPlay: the WestPlay Lite fork under its own name and an R logo, with its own look on the truck's screen: squarer
   panels, a sidebar with a green rail and the current app marked, Home's apps on cards, ReuzPlay green as the accent.

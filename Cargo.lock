@@ -5179,7 +5179,7 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 
 [[package]]
 name = "westplay-app"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5194,7 +5194,7 @@ dependencies = [
 
 [[package]]
 name = "westplay-host"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -5215,7 +5215,7 @@ dependencies = [
 
 [[package]]
 name = "westplay-mapdata"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "aes 0.8.4",
  "cbc",
@@ -5227,7 +5227,7 @@ dependencies = [
 
 [[package]]
 name = "westplay-maps"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "mimalloc",
  "serde_json",
@@ -5239,7 +5239,7 @@ dependencies = [
 
 [[package]]
 name = "westplay-plugin"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "iced-x86",
  "minhook",
@@ -5249,7 +5249,7 @@ dependencies = [
 
 [[package]]
 name = "westplay-probe"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "westplay-shared",
  "windows",
@@ -5257,7 +5257,7 @@ dependencies = [
 
 [[package]]
 name = "westplay-setup"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "flate2",
  "png 0.18.1",
@@ -5271,7 +5271,7 @@ dependencies = [
 
 [[package]]
 name = "westplay-shared"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "serde",
  "windows",
@@ -5279,7 +5279,7 @@ dependencies = [
 
 [[package]]
 name = "westplay-telegram"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "grammers-client",
  "grammers-mtsender",
