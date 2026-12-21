@@ -58,6 +58,36 @@ froze the page upstream). In a truck with no screen of ReuzPlay's and in a bus, 
 is laid out for the truck's own screen, so on the tablet it can sit with a margin where that screen shows only part
 of it (DAF 2021, Volvo FH).
 
+## Different apps on the cab's screens (2026-12-21)
+
+The cab's Settings › Screens chooses what each tablet shows while the truck's own screen (Monitor 1) shows ReuzPlay:
+**Tablet 1**, the hanging one, and **Tablet 2**, the one standing on the dashboard (as a set of its own or on a set's
+toy spot), each "Same as Main Screen" (as before, the default) or an app of its own: Maps, Dashboard, Spotify, Music,
+YouTube Music, Weather, Calendar. One cab page, one capture: the frame is a part per screen, side by side.
+
+| Where | Change |
+|---|---|
+| `crates/shared/screen_layouts.txt`, `crates/setup/src/tablet.rs`, `game_mod.rs` | Layout `tablet-2`, last (the other layouts' textures keep their heights): the standing models' glass uses `screen_2.mat` on its texture, the hanging one keeps `screen.mat` on `tablet`'s |
+| `crates/shared/src/lib.rs` | `tablet_of`, `is_tablet`, `told_layout` (both tablets told to the app as `tablet`), `MAX_REGIONS` (3), `screen_regions` (a part for each tablet's app, one for the same app on both; none unless the truck's own screen is the main one) and `shown_region`; `HostBlock::tablet_regions`, bridge v31 |
+| `crates/plugin/src/frame.rs`, `screens.rs` | Frames 1 to 3 × `FRAME_WIDTH` wide; the truck's own screen copies part 0, a tablet mirroring it the part chosen for it (`[r × W, (r + 1) × W)`), a part the frame doesn't have yet the main one's |
+| `crates/host/src/lib.rs`, `webview.rs` | The page's `screens` message → `place_regions`: the stage and the cab's page N parts wide, the capture and the shared texture made anew as wide (a new generation), each tablet's part in the bridge, `screenRegions` back to the page. While the tablets mirror (N = 1) nothing costs more than before |
+| `crates/host/src/youtube.rs`, `youtube_music.rs` | `region_of`: a player's picture kept to the part of the page it's in, and placed there |
+| `ui/src/cabin/state/regions.ts`, `shell/TabletRegion.tsx`, `tabletRegion.css`, `CabinApp.tsx` | The main shell in the first part; each tablet's app full size in its own (no sidebar), laid out in the tablet's shape (1280 × 898) and squeezed into the page's height as the frame is |
+| `ui/src/cabin/state/store.ts`, `apps/settings/*`, `strings/{en_us,ru_ru,index}.ts` | `tablets` kept, posted as `screens` on connect and on change; Settings › Screens. Other languages say it in English (`Strings.screens` optional) |
+
+Limits (v1): the cursor and clicks are the main screen's only, the tablets only show. A player app (Spotify, Music,
+YouTube Music) is drawn once: open on the main screen, the tablet showing it says "Open on the main screen". YouTube
+Music's music video doesn't show on a tablet (its picture is cut into the main screen's page only). The tablets show
+apps of their own only beside a truck's own screen of ReuzPlay's: where a tablet is the main screen (no such screen,
+or a bus), both show the main screen's picture. A truck with no tablets still captures the parts chosen (wider
+frames for nobody): choose "Same as Main Screen" there.
+
+Checked: `cargo test` of shared (38 pass), plugin (50 pass), setup (87 pass; the same 3 fail as before this change:
+`puts_the_frames_rows…`, `names_a_folder_as_windows_does`, `the_coaches_gps_parts_screen…`), host (250 pass; `a_game_run_normally_isnt_elevated` fails
+when the tests run elevated, as before), `cargo check --workspace`, `cargo build --release -p westplay-plugin`; UI type check,
+528 UI tests pass (the 6 known `connectHost.test.ts` failures on Node 26); the wide page and Settings › Screens in a
+browser at 3840 × 793 (`cabin.html?layout=generic&regions=weather,spotify`). Not yet seen in the game.
+
 ## Rear camera from the mirrors (2026-12-21)
 
 The coaches of the Coaches DLC show their rear camera on the dashboard's screen as they reverse: in their GPS script a
