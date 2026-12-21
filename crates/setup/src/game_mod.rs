@@ -598,7 +598,9 @@ fn field<'a>(lines: &[&'a str], block: &Block, name: &str) -> Option<&'a str> {
 /// whole, they squashed the frame up to 1.6% and smeared its bottom row (its black round corners) along the
 /// screen's bottom edge (2026-11-03). The rest of the script stays as it is.
 pub fn patch_gps_script(text: &str, texture: &str, shown: Option<&ShownPart>, rows: u32) -> Result<String, String> {
-    let lifted = lift_parking_camera(text)?;
+    // ReuzPlay: a truck's script gets a parking camera of the mirrors' (`add_rear_camera`), lifted as a coach's is.
+    let camera = add_rear_camera(text, shown)?;
+    let lifted = lift_parking_camera(&camera)?;
     let text = lifted.as_str();
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let lines: Vec<&str> = text.split(newline).collect();
@@ -685,6 +687,138 @@ fn mark_corner([left, right, top, bottom]: [f64; 4]) -> [f64; 4] {
     let side = |span: f64| (span.abs() / MARK_SHARE).ceil().max(1.0);
     let inward = if top >= bottom { 1.0 } else { -1.0 };
     [left, left + side(right - left), bottom + inward * side(top - bottom), bottom]
+}
+
+/// The truck's mirrors as [`add_rear_camera`] lays them out: the picture the game draws of each for a screen (its
+/// material, under `/material/environment/mirror/`), the part of it shown (bottom, top, as `<img>`'s fractions) and
+/// where it goes, as fractions of the screen's width from the left and of its height from the top (left, right, top,
+/// bottom). As a driver sees them: the driver's side's mirror and its wide-angle mirror on the left, the passenger
+/// side's on the right, each main mirror tall at its edge. The materials and parts are the Coaches DLC's camera
+/// mirrors' (`man_lions_24_front_cam_mirror.sii`); the older `*_mirror_reflection` ones, tried first, showed a
+/// placeholder's lettering over the picture, and the coaches' rear camera (`park_1x1_ui`) and the front mirror only
+/// their placeholder in a truck (owner's Scania S, 2026-12-21).
+const REAR_CAMERA_VIEWS: &[(&str, &str, (f64, f64), [f64; 4])] = &[
+    ("rear_close", "close_1x2_ui", (0.0557, 0.9443), [0.01, 0.25, 0.02, 0.98]),
+    ("rear_wide", "close_s_1x1_ui", (0.0566, 0.9434), [0.26, 0.49, 0.25, 0.75]),
+    ("rear_far_s", "far_s_1x1_ui", (0.0566, 0.9434), [0.51, 0.74, 0.25, 0.75]),
+    ("rear_far", "far_1x2_ui", (0.0557, 0.9443), [0.75, 0.99, 0.02, 0.98]),
+];
+
+/// A truck's GPS script with a parking camera of WestPlay's (ReuzPlay, owner 2026-12-21: "a rear-view camera, as you
+/// reverse onto a trailer"): a group with the coaches' camera's id ([`PARKING_CAMERA_GROUP`]), beside the "screen on"
+/// group in its parent and over the part of it the display shows (`shown`), holding a black background and the
+/// truck's mirrors ([`REAR_CAMERA_VIEWS`]). The game shows that group as the vehicle reverses (the coaches'; that it
+/// does so in a truck too is what this tries), and [`patch_gps_script`] treats it as a coach's camera: over
+/// WestPlay's screen, with the mark that tells the plugin the screen is under it. A script with a camera of its own
+/// (a coach's) stays as it is.
+fn add_rear_camera(text: &str, shown: Option<&ShownPart>) -> Result<String, String> {
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let lines: Vec<&str> = text.split(newline).collect();
+    let blocks = blocks(&lines);
+    if parking_camera(&lines, &blocks).is_some() {
+        return Ok(text.to_owned());
+    }
+    let group = blocks
+        .iter()
+        .find(|block| block.kind == "ui::group" && field(&lines, block, "id") == Some(SCREEN_ON_GROUP))
+        .ok_or("no group with id 100")?;
+    let parent_name = field(&lines, group, "my_parent").ok_or("the group with id 100 has no parent")?;
+    let parent = blocks
+        .iter()
+        .find(|block| block.name == parent_name)
+        .ok_or_else(|| format!("no block {parent_name}, the screen's parent"))?;
+    let count: usize =
+        field(&lines, parent, "my_children").unwrap_or("0").parse().map_err(|_| "my_children isn't a count")?;
+    let coord = |name| -> Result<f64, String> {
+        let value = field(&lines, group, name).ok_or_else(|| format!("the group has no {name}"))?;
+        value.parse().map_err(|_| format!("the group's coordinate {value}"))
+    };
+    let (l, r, t, b) = (coord("coords_l")?, coord("coords_r")?, coord("coords_t")?, coord("coords_b")?);
+    let whole = ShownPart { left: 0.0, right: 1.0, top: 0.0, bottom: 1.0 };
+    let part = shown.unwrap_or(&whole);
+    // The part shown, its coordinates going up the screen (the top the larger), as the screen's.
+    let (left, right) = (l + (r - l) * part.left, l + (r - l) * part.right);
+    let (top, bottom) = (t - (t - b) * part.top, t - (t - b) * part.bottom);
+    let at = |value: f64| format!("{}", value.round() as i64);
+    let name = "_nameless.westplay.rear";
+    let element = |child: &str, text: &str, [x0, x1, y0, y1]: [f64; 4], layer: u32| -> Vec<String> {
+        vec![
+            String::new(),
+            format!("ui::text : _nameless.westplay.{child} {{"),
+            format!(" text: \"{text}\""),
+            format!(" coords_l: {}", at(left + (right - left) * x0)),
+            format!(" coords_r: {}", at(left + (right - left) * x1)),
+            format!(" coords_t: {}", at(top - (top - bottom) * y0)),
+            format!(" coords_b: {}", at(top - (top - bottom) * y1)),
+            " area_l: 1".into(),
+            " area_r: 0".into(),
+            " area_t: 0".into(),
+            " area_b: 1".into(),
+            " id: 0".into(),
+            format!(" layer: {layer}"),
+            " tab: -1".into(),
+            " pointer: -1".into(),
+            format!(" my_parent: {name}"),
+            "}".into(),
+        ]
+    };
+    let children: Vec<&str> =
+        std::iter::once("rear_bg").chain(REAR_CAMERA_VIEWS.iter().map(|(child, ..)| *child)).collect();
+    let mut camera = vec![String::new(), format!("ui::group : {name} {{"), " fitting: false".into()];
+    camera.push(format!(" my_children: {}", children.len()));
+    for (index, child) in children.iter().enumerate() {
+        camera.push(format!(" my_children[{index}]: _nameless.westplay.{child}"));
+    }
+    camera.extend([
+        format!(" coords_l: {}", at(left)),
+        format!(" coords_r: {}", at(right)),
+        format!(" coords_t: {}", at(top)),
+        format!(" coords_b: {}", at(bottom)),
+        format!(" area_l: {}", at(left)),
+        format!(" area_r: {}", at(right)),
+        format!(" area_t: {}", at(top)),
+        format!(" area_b: {}", at(bottom)),
+        format!(" id: {PARKING_CAMERA_GROUP}"),
+        " layer: 0".into(),
+        " tab: -1".into(),
+        " pointer: -1".into(),
+        format!(" my_parent: {parent_name}"),
+        "}".into(),
+    ]);
+    let black = "<img src=/material/ui/white.mat color=FF000000 xscale=stretch yscale=stretch>";
+    camera.extend(element("rear_bg", black, [0.0, 1.0, 0.0, 1.0], 0));
+    for (child, material, (shown_bottom, shown_top), place) in REAR_CAMERA_VIEWS {
+        let image = format!(
+            "<img src=/material/environment/mirror/{material}.mat xscale=stretch yscale=stretch bottom={shown_bottom:.4} top={shown_top:.4} color=FFFFFFFF>"
+        );
+        camera.extend(element(child, &image, *place, 1));
+    }
+
+    let mut body = Vec::new();
+    for line in &lines[parent.start + 1..parent.end] {
+        let trimmed = line.trim();
+        let line = if trimmed.starts_with("my_children:") {
+            format!(" my_children: {}", count + 1)
+        } else {
+            (*line).to_owned()
+        };
+        let after = if count == 0 {
+            trimmed.starts_with("my_children:")
+        } else {
+            trimmed.starts_with(&format!("my_children[{}]:", count - 1))
+        };
+        body.push(line);
+        if after {
+            body.push(format!(" my_children[{count}]: {name}"));
+        }
+    }
+    let last_end = blocks.last().map(|block| block.end).ok_or("no blocks")?;
+    let mut patched: Vec<String> = lines[..=parent.start].iter().map(|line| (*line).to_owned()).collect();
+    patched.extend(body);
+    patched.extend(lines[parent.end..=last_end].iter().map(|line| (*line).to_owned()));
+    patched.extend(camera);
+    patched.extend(lines[last_end + 1..].iter().map(|line| (*line).to_owned()));
+    Ok(patched.join(newline))
 }
 
 /// The parking camera of a GPS script (its group with id [`PARKING_CAMERA_GROUP`], and everything in it) a layer of
@@ -1004,9 +1138,11 @@ mod tests {
         let patched = patch_gps_script(SCRIPT, "screen_generic", None, FRAME_HEIGHT).unwrap();
         assert!(patched.contains(" my_children: 3\n my_children[0]: _nameless.3\n my_children[1]: _nameless.4\n my_children[2]: _nameless.westplay.screen\n"));
         assert!(patched.contains("ui::text : _nameless.westplay.screen {\n text: \"<img src=/material/ui/westplay/screen_generic.mat xscale=stretch yscale=stretch>\"\n coords_l: 0\n coords_r: 1279\n coords_t: 719\n coords_b: 0\n"));
-        assert!(patched.contains(" layer: 100\n tab: -1\n pointer: -1\n my_parent: _nameless.2\n}\n\n}\n"));
-        // The window still has its one child; the rest is as it was.
-        assert!(patched.starts_with("SiiNunit\n{\nui::window : _nameless.1 {\n my_children: 1\n"));
+        assert!(patched.contains(" layer: 100\n tab: -1\n pointer: -1\n my_parent: _nameless.2\n}\n"));
+        // The window has the rear camera beside the screen's group (ReuzPlay); the rest is as it was.
+        assert!(patched.starts_with(
+            "SiiNunit\n{\nui::window : _nameless.1 {\n my_children: 2\n my_children[0]: _nameless.2\n my_children[1]: _nameless.westplay.rear\n"
+        ));
     }
 
     /// A coach's GPS script as the Coaches DLC's (the MAN Lion's Coach's, shortened): the "screen on" group and the
@@ -1039,9 +1175,8 @@ mod tests {
         let mark = patched.split("ui::text : _nameless.westplay.parking {").nth(1).unwrap();
         assert!(mark.contains("<img src=/material/ui/westplay/parking_mark.mat"));
         assert!(mark.contains(" my_parent: _nameless.cam\n"));
-        // No mark where there's no camera.
-        let plain = patch_gps_script(SCRIPT, "screen_generic", None, FRAME_HEIGHT).unwrap();
-        assert!(!plain.contains("westplay.parking"));
+        // A coach's own camera, and not the mirrors' (ReuzPlay's rear camera is for scripts without one).
+        assert!(!patched.contains("westplay.rear"));
         // Lifting changes the camera's five layers and nothing else.
         let lifted = lift_parking_camera(CAMERA_SCRIPT).unwrap();
         let changed: Vec<(&str, &str)> =
@@ -1049,6 +1184,52 @@ mod tests {
         assert_eq!(CAMERA_SCRIPT.lines().count(), lifted.lines().count());
         assert_eq!(changed.len(), 5, "{changed:?}");
         assert!(changed.iter().all(|(before, after)| before.starts_with(" layer:") && after.starts_with(" layer:")));
+    }
+
+    #[test]
+    fn a_trucks_script_gets_the_mirrors_as_its_parking_camera() {
+        let shown = SHOWN_PARTS.iter().find(|(id, _)| *id == "renault-t-2024").map(|(_, part)| part);
+        let script = SCRIPT.replace("coords_r: 1279", "coords_r: 1000").replace("coords_t: 719", "coords_t: 600");
+        let patched = patch_gps_script(&script, "screen_renault_t_2024", shown, FRAME_HEIGHT).unwrap();
+        let block = |name: &str| {
+            let rest = patched.split(&format!(" : {name} {{\n")).nth(1).unwrap_or_else(|| panic!("{name}: {patched}"));
+            rest.split("\n}\n").next().unwrap().to_owned()
+        };
+        let value = |name: &str, key: &str| {
+            let block = block(name);
+            let line = block.lines().find(|line| line.trim().starts_with(&format!("{key}:"))).unwrap().to_owned();
+            line.trim()[key.len() + 1..].trim().to_owned()
+        };
+        // A camera group as the coaches' (id 910) in the window, beside the screen's group, on the part shown.
+        let rear = "_nameless.westplay.rear";
+        assert_eq!(value(rear, "id"), "910");
+        assert_eq!(value(rear, "my_parent"), "_nameless.1");
+        let coords = ["coords_l", "coords_r", "coords_t", "coords_b"].map(|key| value(rear, key));
+        assert_eq!(coords, ["5", "995", "597", "3"].map(String::from));
+        // Lifted over WestPlay's screen, as a coach's camera, its background under its pictures.
+        let layer = |name: &str| value(name, "layer").parse::<u32>().unwrap();
+        assert_eq!(layer("_nameless.westplay.screen"), SCREEN_LAYER);
+        assert!(layer(rear) > SCREEN_LAYER);
+        assert!(layer("_nameless.westplay.rear_bg") < layer("_nameless.westplay.rear_close"));
+        // The mirrors, each where it goes.
+        assert!(block("_nameless.westplay.rear_close").contains(
+            "<img src=/material/environment/mirror/close_1x2_ui.mat xscale=stretch yscale=stretch bottom=0.0557 top=0.9443 color=FFFFFFFF>"
+        ));
+        assert_eq!(value("_nameless.westplay.rear_close", "coords_l"), "15");
+        assert_eq!(value("_nameless.westplay.rear_close", "coords_b"), "15");
+        assert!(block("_nameless.westplay.rear_far").contains("/material/environment/mirror/far_1x2_ui.mat"));
+        assert_eq!(value("_nameless.westplay.rear_far", "coords_r"), "985");
+        assert_eq!(value("_nameless.westplay.rear_far", "my_parent"), rear);
+        // The mark that tells the plugin the camera is over WestPlay's screen, in the camera's group.
+        assert_eq!(value("_nameless.westplay.parking", "my_parent"), rear);
+        assert!(block(rear).contains(" my_children: 6\n my_children[0]: _nameless.westplay.rear_bg\n"));
+        assert!(block(rear).contains(" my_children[5]: _nameless.westplay.parking"));
+        // Windows' line endings kept.
+        let crlf = patch_gps_script(&script.replace('\n', "\r\n"), "x", shown, FRAME_HEIGHT).unwrap();
+        assert!(
+            crlf.contains("ui::group : _nameless.westplay.rear {\r\n fitting: false\r\n") && !crlf.contains("\r\r")
+        );
+        assert_eq!(crlf.matches('\n').count(), crlf.matches("\r\n").count());
     }
 
     #[test]
