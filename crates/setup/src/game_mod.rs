@@ -611,7 +611,7 @@ fn field<'a>(lines: &[&'a str], block: &Block, name: &str) -> Option<&'a str> {
 /// screen's bottom edge (2026-11-03). The rest of the script stays as it is.
 pub fn patch_gps_script(text: &str, texture: &str, shown: Option<&ShownPart>, rows: u32) -> Result<String, String> {
     // ReuzPlay: a truck's script gets a parking camera of the mirrors' (`add_rear_camera`), lifted as a coach's is.
-    let camera = add_rear_camera(text, shown)?;
+    let camera = if REAR_CAMERA { add_rear_camera(text, shown)? } else { text.to_owned() };
     let lifted = lift_parking_camera(&camera)?;
     let text = lifted.as_str();
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
@@ -700,6 +700,12 @@ fn mark_corner([left, right, top, bottom]: [f64; 4]) -> [f64; 4] {
     let inward = if top >= bottom { 1.0 } else { -1.0 };
     [left, left + side(right - left), bottom + inward * side(top - bottom), bottom]
 }
+
+/// Whether trucks' scripts get the mirrors as a parking camera ([`add_rear_camera`]): off. In the game (owner's Scania S,
+/// 2026-12-21) the camera showed as the truck reversed, but the truck's own mirrors, in the cab, then showed the
+/// mirror textures' placeholder (the "close" lettering and red and green lines) instead of the picture, with either
+/// set of materials tried: a screen's `<img>` of a mirror's texture in a truck's script takes the mirror's picture away.
+const REAR_CAMERA: bool = false;
 
 /// The truck's mirrors as [`add_rear_camera`] lays them out: the picture the game draws of each for a screen (its
 /// material, under `/material/environment/mirror/`), the part of it shown (bottom, top, as `<img>`'s fractions) and
@@ -1151,10 +1157,9 @@ mod tests {
         assert!(patched.contains(" my_children: 3\n my_children[0]: _nameless.3\n my_children[1]: _nameless.4\n my_children[2]: _nameless.westplay.screen\n"));
         assert!(patched.contains("ui::text : _nameless.westplay.screen {\n text: \"<img src=/material/ui/westplay/screen_generic.mat xscale=stretch yscale=stretch>\"\n coords_l: 0\n coords_r: 1279\n coords_t: 719\n coords_b: 0\n"));
         assert!(patched.contains(" layer: 100\n tab: -1\n pointer: -1\n my_parent: _nameless.2\n}\n"));
-        // The window has the rear camera beside the screen's group (ReuzPlay); the rest is as it was.
-        assert!(patched.starts_with(
-            "SiiNunit\n{\nui::window : _nameless.1 {\n my_children: 2\n my_children[0]: _nameless.2\n my_children[1]: _nameless.westplay.rear\n"
-        ));
+        // The window still has its one child (no rear camera: `REAR_CAMERA`); the rest is as it was.
+        assert!(patched.starts_with("SiiNunit\n{\nui::window : _nameless.1 {\n my_children: 1\n"));
+        assert!(!patched.contains("westplay.rear"));
     }
 
     /// A coach's GPS script as the Coaches DLC's (the MAN Lion's Coach's, shortened): the "screen on" group and the
@@ -1202,7 +1207,9 @@ mod tests {
     fn a_trucks_script_gets_the_mirrors_as_its_parking_camera() {
         let shown = SHOWN_PARTS.iter().find(|(id, _)| *id == "renault-t-2024").map(|(_, part)| part);
         let script = SCRIPT.replace("coords_r: 1279", "coords_r: 1000").replace("coords_t: 719", "coords_t: 600");
-        let patched = patch_gps_script(&script, "screen_renault_t_2024", shown, FRAME_HEIGHT).unwrap();
+        // Off for now (`REAR_CAMERA`): added by hand, then patched as a coach's script.
+        let with_camera = add_rear_camera(&script, shown).unwrap();
+        let patched = patch_gps_script(&with_camera, "screen_renault_t_2024", shown, FRAME_HEIGHT).unwrap();
         let block = |name: &str| {
             let rest = patched.split(&format!(" : {name} {{\n")).nth(1).unwrap_or_else(|| panic!("{name}: {patched}"));
             rest.split("\n}\n").next().unwrap().to_owned()
@@ -1237,7 +1244,8 @@ mod tests {
         assert!(block(rear).contains(" my_children: 6\n my_children[0]: _nameless.westplay.rear_bg\n"));
         assert!(block(rear).contains(" my_children[5]: _nameless.westplay.parking"));
         // Windows' line endings kept.
-        let crlf = patch_gps_script(&script.replace('\n', "\r\n"), "x", shown, FRAME_HEIGHT).unwrap();
+        let crlf = add_rear_camera(&script.replace('\n', "\r\n"), shown).unwrap();
+        let crlf = patch_gps_script(&crlf, "x", shown, FRAME_HEIGHT).unwrap();
         assert!(
             crlf.contains("ui::group : _nameless.westplay.rear {\r\n fitting: false\r\n") && !crlf.contains("\r\r")
         );

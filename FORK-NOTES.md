@@ -90,6 +90,11 @@ browser at 3840 × 793 (`cabin.html?layout=generic&regions=weather,spotify`). No
 
 ## Rear camera from the mirrors (2026-12-21)
 
+**Switched off (2026-12-21, `REAR_CAMERA = false` in `game_mod.rs`):** with the camera in the trucks' scripts, the
+truck's own mirrors in the cab showed the mirror textures' placeholder ("close" lettering, red and green lines) instead
+of the picture, with either set of materials. The scripts are patched as before the camera; the code stays for a
+later way that doesn't touch the mirrors' textures.
+
 The coaches of the Coaches DLC show their rear camera on the dashboard's screen as they reverse: in their GPS script a
 group with id 910 holding `<img src=/material/environment/mirror/park_1x1_ui.mat>`, which the game shows itself and
 the mod already lifts over WestPlay's screen (`lift_parking_camera`). Now every truck's GPS script gets such a group of
