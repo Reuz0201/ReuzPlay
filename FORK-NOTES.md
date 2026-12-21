@@ -58,6 +58,27 @@ froze the page upstream). In a truck with no screen of ReuzPlay's and in a bus, 
 is laid out for the truck's own screen, so on the tablet it can sit with a margin where that screen shows only part
 of it (DAF 2021, Volvo FH).
 
+## Rear camera from the mirrors (2026-12-21)
+
+The coaches of the Coaches DLC show their rear camera on the dashboard's screen as they reverse: in their GPS script a
+group with id 910 holding `<img src=/material/environment/mirror/park_1x1_ui.mat>`, which the game shows itself and
+the mod already lifts over WestPlay's screen (`lift_parking_camera`). Now every truck's GPS script gets such a group of
+its own (`crates/setup/src/game_mod.rs`, `add_rear_camera`, `REAR_CAMERA_VIEWS`), beside the "screen on" group and on the
+part the display shows: a black background and the truck's mirrors as the coaches' camera mirrors show them
+(`/material/environment/mirror/close_1x2_ui`, `close_s_1x1_ui`, `far_s_1x1_ui`, `far_1x2_ui`): the driver's side on the
+left, the passenger's on the right. It goes through the coaches' path whole: lifted over WestPlay's screen, with the
+parking mark, so the plugin tells the host and the screen takes no mouse while it shows. Scripts with a camera of their
+own (the coaches') stay as they were. Nothing in the plugin or the app changed.
+
+Tried in the game (owner's Scania S, 2026-12-21): the game shows the group in a truck as it reverses and takes it
+away 3-4 seconds after driving off forward (its own timing). The first try, with CabinPlay's `*_mirror_reflection`
+materials, showed the mirrors under a placeholder's "close" lettering; `park_1x1_ui` and the front mirror showed only
+their placeholders (the game doesn't draw them in a truck): the second try uses the coaches' `*_ui` materials, not yet
+seen in the game. Checked here: the test `a_trucks_script_gets_the_mirrors_as_its_parking_camera` (run on the
+functions alone) and `cargo check` of the setup crate for Windows. The test
+`puts_the_frames_rows_on_the_screen_and_the_textures_extra_rows_below_it` fails with or without this change: it
+expects `FRAME_HEIGHT` 720, now 1080 (`FRAME_SCALE` 3/2).
+
 ## Telegram notifications
 
 `crates/telegram` (`westplay-telegram`): a Telegram client of the player's own, in Rust (`grammers`, no C++ to build).
