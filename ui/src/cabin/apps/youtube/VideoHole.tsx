@@ -1,3 +1,4 @@
+import { HOST_SCALE } from '../../state/screen'
 import { type ReactNode, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { whenTransitionEnds } from '../../state/launch'
@@ -49,7 +50,7 @@ export function VideoHole({ className, crop = false }: { className: string; crop
       useYouTube.setState({
         hole: { x: box.left - area.left, y: box.top - area.top, width: box.width, height: box.height, radius },
       })
-      const scale = window.devicePixelRatio
+      const scale = HOST_SCALE
       command({
         action: 'show',
         x: Math.round(box.left * scale),

@@ -113,7 +113,9 @@ pub struct Placement {
 impl Placement {
     /// The frame's pixel at the page's (`x`, `y`).
     pub fn frame_point(&self, x: f32, y: f32) -> (f32, f32) {
-        (self.left + x, self.top + y * self.squeeze)
+        // In the frame's pixels (ReuzPlay: FRAME_SCALE to each of the page's).
+        let scale = westplay_shared::FRAME_SCALE_F32;
+        ((self.left + x) * scale, (self.top + y * self.squeeze) * scale)
     }
 }
 
@@ -359,7 +361,9 @@ impl Painter {
             context.BeginDraw();
             // Page pixels: the page where it is on the frame, squeezed into it.
             let Placement { left, top, squeeze } = placement;
-            context.SetTransform(&Matrix3x2 { M11: 1.0, M12: 0.0, M21: 0.0, M22: squeeze, M31: left, M32: top });
+            // ReuzPlay: onto the frame's pixels, FRAME_SCALE to each of the page's.
+            let s = westplay_shared::FRAME_SCALE_F32;
+            context.SetTransform(&Matrix3x2 { M11: s, M12: 0.0, M21: 0.0, M22: squeeze * s, M31: left * s, M32: top * s });
             // The whole cursor seen as one, fading, and only within its area (under the black corners).
             let within = match look.area {
                 Some(area) => Some(self.within(&area)?),
@@ -567,13 +571,14 @@ mod tests {
     fn a_page_on_a_buss_glass_has_its_points_where_its_glass_is_on_the_frame() {
         // The whole frame, laid out 1280 x 793 (squeezed 720 / 793): straight down, squeezed.
         let whole = Placement { left: 0.0, top: 0.0, squeeze: 720.0 / 793.0 };
-        assert_eq!(whole.frame_point(100.0, 793.0), (100.0, 720.0));
+        // ReuzPlay: in the frame's pixels, 1.5 to each of the page's.
+        assert_eq!(whole.frame_point(100.0, 793.0), (150.0, 1080.0));
         // Oyuncuyusbis' tablet's glass (`westplay_shared::page_place`): the page's corner at (27, 15) on the frame,
         // its 744 rows on 690.
         let tablet = Placement { left: 27.0, top: 15.0, squeeze: 690.0 / 744.0 };
-        assert_eq!(tablet.frame_point(0.0, 0.0), (27.0, 15.0));
+        assert_eq!(tablet.frame_point(0.0, 0.0), (40.5, 22.5));
         let (x, y) = tablet.frame_point(1226.0, 744.0);
-        assert!((x - 1253.0).abs() < 1e-3 && (y - 705.0).abs() < 1e-3, "{x}, {y}");
+        assert!((x - 1879.5).abs() < 1e-3 && (y - 1057.5).abs() < 1e-3, "{x}, {y}");
     }
 
     #[test]

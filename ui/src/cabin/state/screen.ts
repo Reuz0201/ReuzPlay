@@ -250,3 +250,10 @@ export function findProfile(
 function modelId(truck: TruckInfo): string {
   return truck.id.replace(/^vehicle\./, '')
 }
+
+/**
+ * The page's CSS pixels to the host's own units for what it places on the frame (a video, a web page, Safari's list):
+ * one, whatever `devicePixelRatio` says. ReuzPlay: the host draws the page sharper, at 1.5 frame pixels to each of
+ * its own (crates/shared `FRAME_SCALE`), so `devicePixelRatio` is 1.5, but it places things in the page's pixels.
+ */
+export const HOST_SCALE = 1

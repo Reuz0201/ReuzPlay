@@ -17,7 +17,7 @@
 //! origin moved to the middle of the tablet's base (standing on a dashboard spot) or of its top (hanging), and its
 //! glass showing the `tablet` layout's screen texture (`westplay_shared::TABLET`) instead of the game's GPS screen:
 //! the truck's own screen keeps the game's navigation, and the plugin knows the tablet by its texture. The glass
-//! shows the texture's first SCREEN_HEIGHT rows, the frame whole (the rows past it, which tell the layouts apart,
+//! shows the texture's first FRAME_HEIGHT rows, the frame whole (the rows past it, which tell the layouts apart,
 //! aren't shown), its first row at the top: an ordinary texture's rows run the other way from the GPS screen's
 //! render target, which the game flips (the first tablet's, Kedi739's, mapped as made, showed the frame upside
 //! down: owner 2026-10-24). Its descriptor is laid out as Kedi739's was (`Kedi739.pmd`, his, kept as the pattern).
@@ -31,7 +31,7 @@ use westplay_mapdata::cityhash::city_hash64;
 use westplay_mapdata::files::{GameFiles, Mount};
 use westplay_mapdata::save;
 use westplay_mapdata::token::string_to_token;
-use westplay_shared::SCREEN_HEIGHT;
+use westplay_shared::FRAME_HEIGHT;
 
 /// The iPad's model (`tools/dev/tablet_model.py`) and its body's colour texture; Kedi739's descriptor, the pattern
 /// the tablet's is laid out as.
@@ -666,7 +666,7 @@ fn blocks(body: &Piece, boxes: &[Block], turn: impl Fn([f32; 3]) -> [f32; 3]) ->
 
 /// The tablet's model: its body and glass, moved so its origin is the middle of the body's base (on a dashboard
 /// set, on a stand of its own, leaning back) or its bar's foot (hanging below it), turned toward the driver, the
-/// glass showing the screen texture's first SCREEN_HEIGHT rows (of `texture_height`), the first at its top, left
+/// glass showing the screen texture's first FRAME_HEIGHT rows (of `texture_height`), the first at its top, left
 /// to right, across the whole of it (its rounded corners cut the frame's, as an iPad's do).
 fn model(texture_height: u32, origin: Origin) -> Result<Vec<u8>, String> {
     let counts = (word(SOURCE_PMG, 0)?, word(SOURCE_PMG, PIECES)?, word(SOURCE_PMG, PARTS)?);
@@ -699,7 +699,7 @@ fn model(texture_height: u32, origin: Origin) -> Result<Vec<u8>, String> {
         Origin::Top(level) => hanging_turn(p, level),
     };
     // The texture's rows as its coordinate counts them: from its first (0) down to its last (1).
-    let frame_bottom = SCREEN_HEIGHT as f32 / texture_height as f32;
+    let frame_bottom = FRAME_HEIGHT as f32 / texture_height as f32;
     let (glass_low, glass_high) = piece_box(&pieces[1])?;
     // How far across the glass a point is along `axis`, from its greatest side (0) to its least (1).
     let across =
@@ -835,7 +835,7 @@ mod tests {
     use westplay_mapdata::buildings;
     use westplay_mapdata::files::Mount;
 
-    const HEIGHT: u32 = SCREEN_HEIGHT + 7;
+    const HEIGHT: u32 = FRAME_HEIGHT + 7;
 
     /// The tablet's height (its body's, standing as made): 17.9 cm, an iPad Air's width.
     fn tablet_height() -> f32 {
@@ -1006,7 +1006,7 @@ mod tests {
                 (point, float(&pmg, uvs + v * 36).unwrap(), float(&pmg, uvs + v * 36 + 4).unwrap())
             })
             .collect();
-        let bottom = 720.0 / 727.0;
+        let bottom = westplay_shared::FRAME_HEIGHT as f32 / (westplay_shared::FRAME_HEIGHT + 7) as f32;
         let (us, vs): (Vec<f32>, Vec<f32>) = glass.iter().map(|&(_, u, v)| (u, v)).unzip();
         let extremes = |values: &[f32]| values.iter().fold((f32::MAX, f32::MIN), |(l, m), &v| (l.min(v), m.max(v)));
         assert_eq!(extremes(&us), (0.0, 1.0));

@@ -1,3 +1,4 @@
+import { HOST_SCALE } from '../../state/screen'
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { isInHost } from '../../../shared/host'
 import { whenTransitionEnds } from '../../state/launch'
@@ -109,7 +110,7 @@ export function WebPage({ tab, url }: { tab: number; url: string }) {
         })
       }
       if (!isInHost()) return
-      const scale = window.devicePixelRatio
+      const scale = HOST_SCALE
       const cabZoom = element.getBoundingClientRect().width / (element.offsetWidth || 1)
       const toFrame = (rect: { x: number; y: number; width: number; height: number }) => ({
         x: Math.round((area.left + rect.x) * scale),

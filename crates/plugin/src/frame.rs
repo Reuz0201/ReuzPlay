@@ -6,7 +6,7 @@
 
 use std::sync::atomic::Ordering;
 
-use westplay_shared::{FRAME_KEY, SCREEN_HEIGHT, SCREEN_WIDTH, frame_texture_name};
+use westplay_shared::{FRAME_KEY, FRAME_HEIGHT, FRAME_WIDTH, frame_texture_name};
 use windows::Win32::Foundation::E_INVALIDARG;
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_SHADER_RESOURCE, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, ID3D11Device, ID3D11Device1,
@@ -134,12 +134,12 @@ impl FrameSource {
     }
 }
 
-/// Whether a shared texture is a frame the screens can take ([`SCREEN_WIDTH`] x [`SCREEN_HEIGHT`], one
+/// Whether a shared texture is a frame the screens can take ([`FRAME_WIDTH`] x [`FRAME_HEIGHT`], one
 /// sample, B8G8R8A8 as the app makes them), or what's wrong with it: the screens copy it whole into the
 /// game's screen textures, and a copy between textures that don't match is undefined in the game's driver.
 fn frame_fits(width: u32, height: u32, format: DXGI_FORMAT, samples: u32) -> Result<(), String> {
-    if (width, height) != (SCREEN_WIDTH, SCREEN_HEIGHT) {
-        return Err(format!("{width} x {height}, not {SCREEN_WIDTH} x {SCREEN_HEIGHT}"));
+    if (width, height) != (FRAME_WIDTH, FRAME_HEIGHT) {
+        return Err(format!("{width} x {height}, not {FRAME_WIDTH} x {FRAME_HEIGHT}"));
     }
     if format != DXGI_FORMAT_B8G8R8A8_UNORM {
         return Err(format!("format {}, not B8G8R8A8", format.0));
@@ -158,12 +158,12 @@ mod tests {
     #[test]
     fn takes_only_the_frames_the_screens_are_made_for() {
         let format = DXGI_FORMAT_B8G8R8A8_UNORM;
-        assert_eq!(frame_fits(SCREEN_WIDTH, SCREEN_HEIGHT, format, 1), Ok(()));
+        assert_eq!(frame_fits(FRAME_WIDTH, FRAME_HEIGHT, format, 1), Ok(()));
         // The dev host at another size: larger would overrun the screen, smaller would leave it short.
-        assert!(frame_fits(1920, 1080, format, 1).is_err());
+        assert!(frame_fits(1280, 720, format, 1).is_err());
         assert!(frame_fits(800, 480, format, 1).is_err());
-        assert!(frame_fits(SCREEN_WIDTH, SCREEN_HEIGHT + 1, format, 1).is_err());
-        assert!(frame_fits(SCREEN_WIDTH, SCREEN_HEIGHT, DXGI_FORMAT_R8G8B8A8_UNORM, 1).is_err());
-        assert!(frame_fits(SCREEN_WIDTH, SCREEN_HEIGHT, format, 4).is_err());
+        assert!(frame_fits(FRAME_WIDTH, FRAME_HEIGHT + 1, format, 1).is_err());
+        assert!(frame_fits(FRAME_WIDTH, FRAME_HEIGHT, DXGI_FORMAT_R8G8B8A8_UNORM, 1).is_err());
+        assert!(frame_fits(FRAME_WIDTH, FRAME_HEIGHT, format, 4).is_err());
     }
 }

@@ -48,6 +48,16 @@ Tests: UI type check passes; the UI's tests pass but for `connectHost.test.ts`, 
 outside these changes (Node 26 has a `localStorage` global that's undefined without `--localstorage-file`). Host
 library tests pass but for `a_game_run_normally_isnt_elevated`, which fails when the tests themselves run elevated.
 
+## Tablets mirror the dashboard's screen (2026-12-21)
+
+The tablet accessory (an iPad, bought in the truck shop under Hanging Items or as a dashboard set of its own) used to
+stay blank in a truck whose own screen shows ReuzPlay. Now it shows the same picture as the dashboard's screen
+(`crates/plugin/src/screens.rs`, `mirrors_own`): the newest frame is copied into the tablet's texture too, and the
+tablet never tells the app its layout, so the page stays laid out for the truck's own screen (both telling it is what
+froze the page upstream). In a truck with no screen of ReuzPlay's and in a bus, the tablet works as before. The frame
+is laid out for the truck's own screen, so on the tablet it can sit with a margin where that screen shows only part
+of it (DAF 2021, Volvo FH).
+
 ## Telegram notifications
 
 `crates/telegram` (`westplay-telegram`): a Telegram client of the player's own, in Rust (`grammers`, no C++ to build).

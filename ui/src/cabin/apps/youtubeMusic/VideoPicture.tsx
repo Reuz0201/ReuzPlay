@@ -1,3 +1,4 @@
+import { HOST_SCALE } from '../../state/screen'
 import { useEffect, useRef } from 'react'
 import { isInHost } from '../../../shared/host'
 import { useCabin } from '../../state/store'
@@ -29,7 +30,7 @@ export function VideoPicture({ cover }: { cover: string | undefined }) {
       useYouTubeMusic.setState({
         hole: { x: box.left - area.left, y: box.top - area.top, width: box.width, height: box.height, radius },
       })
-      const scale = window.devicePixelRatio
+      const scale = HOST_SCALE
       youtubeMusic({
         action: 'show',
         x: Math.round(box.left * scale),

@@ -5,7 +5,7 @@
 //!
 //! And the cab's mark in the dashboard scripts of the trucks the tablet goes in (`cab_mark`).
 //!
-//! Each layout's texture is SCREEN_WIDTH x (SCREEN_HEIGHT + the layout's index), so the plugin knows from its
+//! Each layout's texture is FRAME_WIDTH x (FRAME_HEIGHT + the layout's index), so the plugin knows from its
 //! size which kind of screen the game draws. It starts fully transparent: until the plugin fills it, or with
 //! WestPlay off, the game's own screen shows through. A layout whose script the game doesn't have (a DLC the
 //! player doesn't own) is left out.
@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use westplay_mapdata::archive::Archive;
 use westplay_mapdata::files::{GameFiles, Mount};
 use westplay_shared::{
-    CAB_MARK_HEIGHT, CAB_MARK_WIDTH, PARKING_MARK_HEIGHT, PARKING_MARK_WIDTH, SCREEN_HEIGHT, SCREEN_WIDTH,
+    CAB_MARK_HEIGHT, CAB_MARK_WIDTH, PARKING_MARK_HEIGHT, PARKING_MARK_WIDTH, FRAME_HEIGHT, FRAME_WIDTH,
     ScreenLayout, TABLET, screen_layouts,
 };
 
@@ -316,7 +316,7 @@ pub fn build(
         let rows = ScreenLayout::texture_height(index);
         files.push((format!("{SCREEN_DIR}/{texture}.mat"), material(&texture).into_bytes()));
         files.push((format!("{SCREEN_DIR}/{texture}.tobj"), tobj(&format!("/{SCREEN_DIR}/{texture}.dds"))));
-        files.push((format!("{SCREEN_DIR}/{texture}.dds"), transparent_dds(SCREEN_WIDTH, rows)));
+        files.push((format!("{SCREEN_DIR}/{texture}.dds"), transparent_dds(FRAME_WIDTH, rows)));
         // WestPlay's tablet: its model shows the texture (no script draws it), whole or missing.
         if layout.id == TABLET {
             let screen = format!("/{SCREEN_DIR}/{texture}.tobj");
@@ -593,7 +593,7 @@ fn field<'a>(lines: &[&'a str], block: &Block, name: &str) -> Option<&'a str> {
 
 /// Adds the WestPlay screen image `texture` as the top layer of the GPS script's "screen on" group (id 100):
 /// a child of the group, over the whole of it, or over the part of it the display shows (`shown`). The texture is
-/// `rows` tall (`ScreenLayout::texture_height`): the frame's [`SCREEN_HEIGHT`] rows go on that part, the rows beyond
+/// `rows` tall (`ScreenLayout::texture_height`): the frame's [`FRAME_HEIGHT`] rows go on that part, the rows beyond
 /// them (the layout's mark, repeating the frame's bottom row) below it, off the screen; stretched over the part
 /// whole, they squashed the frame up to 1.6% and smeared its bottom row (its black round corners) along the
 /// screen's bottom edge (2026-11-03). The rest of the script stays as it is.
@@ -618,7 +618,7 @@ pub fn patch_gps_script(text: &str, texture: &str, shown: Option<&ShownPart>, ro
     // Its coordinates go up the screen: the top is the larger. The frame's rows on the part, the texture's
     // reaching below it by its extra rows.
     let (top, bottom) = (t - (t - b) * part.top, t - (t - b) * part.bottom);
-    let bottom = top - (top - bottom) * f64::from(rows) / f64::from(SCREEN_HEIGHT);
+    let bottom = top - (top - bottom) * f64::from(rows) / f64::from(FRAME_HEIGHT);
     let at = |value: f64| format!("{}", value.round() as i64);
     let (left, right, top, bottom) = (at(l + (r - l) * part.left), at(l + (r - l) * part.right), at(top), at(bottom));
     let element = "_nameless.westplay.screen";
@@ -788,7 +788,7 @@ pub fn patch_window_script(text: &str, texture: &str, shown: &ShownPart, rows: u
         let (left, right) = (l + (r - l) * shown.left, l + (r - l) * shown.right);
         let (top, bottom) = (t - (t - b) * shown.top, t - (t - b) * shown.bottom);
         // The texture's rows beyond the frame's below the glass, as `patch_gps_script` puts them.
-        let bottom = top - (top - bottom) * f64::from(rows) / f64::from(SCREEN_HEIGHT);
+        let bottom = top - (top - bottom) * f64::from(rows) / f64::from(FRAME_HEIGHT);
         [
             outward(right, left, left),
             outward(left, right, right),
@@ -1001,7 +1001,7 @@ mod tests {
 
     #[test]
     fn adds_the_screen_on_top_of_the_screen_on_group() {
-        let patched = patch_gps_script(SCRIPT, "screen_generic", None, SCREEN_HEIGHT).unwrap();
+        let patched = patch_gps_script(SCRIPT, "screen_generic", None, FRAME_HEIGHT).unwrap();
         assert!(patched.contains(" my_children: 3\n my_children[0]: _nameless.3\n my_children[1]: _nameless.4\n my_children[2]: _nameless.westplay.screen\n"));
         assert!(patched.contains("ui::text : _nameless.westplay.screen {\n text: \"<img src=/material/ui/westplay/screen_generic.mat xscale=stretch yscale=stretch>\"\n coords_l: 0\n coords_r: 1279\n coords_t: 719\n coords_b: 0\n"));
         assert!(patched.contains(" layer: 100\n tab: -1\n pointer: -1\n my_parent: _nameless.2\n}\n\n}\n"));
@@ -1016,7 +1016,7 @@ mod tests {
 
     #[test]
     fn the_parking_camera_is_drawn_over_the_screen_and_the_screen_over_the_rest() {
-        let patched = patch_gps_script(CAMERA_SCRIPT, "screen_man_lions_24", None, SCREEN_HEIGHT).unwrap();
+        let patched = patch_gps_script(CAMERA_SCRIPT, "screen_man_lions_24", None, FRAME_HEIGHT).unwrap();
         let layer = |name: &str| {
             let block = patched.split(&format!(" : {name} {{")).nth(1).unwrap_or_else(|| panic!("{name}"));
             let line = block.lines().find(|line| line.trim().starts_with("layer:")).unwrap();
@@ -1040,7 +1040,7 @@ mod tests {
         assert!(mark.contains("<img src=/material/ui/westplay/parking_mark.mat"));
         assert!(mark.contains(" my_parent: _nameless.cam\n"));
         // No mark where there's no camera.
-        let plain = patch_gps_script(SCRIPT, "screen_generic", None, SCREEN_HEIGHT).unwrap();
+        let plain = patch_gps_script(SCRIPT, "screen_generic", None, FRAME_HEIGHT).unwrap();
         assert!(!plain.contains("westplay.parking"));
         // Lifting changes the camera's five layers and nothing else.
         let lifted = lift_parking_camera(CAMERA_SCRIPT).unwrap();
@@ -1067,7 +1067,7 @@ mod tests {
         // The 7" Scania's: the stock square's full width, rows 12.2%-73.5% from its top.
         let square = SCRIPT.replace("coords_r: 1279", "coords_r: 256").replace("coords_t: 719", "coords_t: 256");
         let shown = SHOWN_PARTS.iter().find(|(id, _)| *id == "generic").map(|(_, part)| part);
-        let patched = patch_gps_script(&square, "screen_generic", shown, SCREEN_HEIGHT).unwrap();
+        let patched = patch_gps_script(&square, "screen_generic", shown, FRAME_HEIGHT).unwrap();
         let placed = "screen_generic.mat xscale=stretch yscale=stretch>\"\n coords_l: 1\n coords_r: 255\n coords_t: 225\n coords_b: 68\n";
         assert!(patched.contains(placed), "{patched}");
         // The group itself keeps its coordinates.
@@ -1085,7 +1085,7 @@ mod tests {
         let placed = "coords_l: 7\n coords_r: 1273\n coords_t: 716\n coords_b: -2\n";
         assert!(patched.contains(placed), "{patched}");
         // A texture the frame's size: on the part exactly.
-        let patched = patch_gps_script(&script, "screen_volvo_fh", shown, SCREEN_HEIGHT).unwrap();
+        let patched = patch_gps_script(&script, "screen_volvo_fh", shown, FRAME_HEIGHT).unwrap();
         assert!(patched.contains("coords_l: 7\n coords_r: 1273\n coords_t: 716\n coords_b: 4\n"), "{patched}");
     }
 
@@ -1220,14 +1220,14 @@ mod tests {
 
     #[test]
     fn keeps_a_scripts_windows_line_endings() {
-        let patched = patch_gps_script(&SCRIPT.replace('\n', "\r\n"), "screen_generic", None, SCREEN_HEIGHT).unwrap();
+        let patched = patch_gps_script(&SCRIPT.replace('\n', "\r\n"), "screen_generic", None, FRAME_HEIGHT).unwrap();
         assert!(patched.contains(" my_children[2]: _nameless.westplay.screen\r\n") && !patched.contains("\r\r"));
     }
 
     #[test]
     fn refuses_a_script_without_a_screen_on_group() {
         assert_eq!(
-            patch_gps_script(&SCRIPT.replace("id: 100", "id: 7"), "x", None, SCREEN_HEIGHT),
+            patch_gps_script(&SCRIPT.replace("id: 100", "id: 7"), "x", None, FRAME_HEIGHT),
             Err("no group with id 100".into())
         );
     }

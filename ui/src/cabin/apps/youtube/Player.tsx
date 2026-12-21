@@ -1,3 +1,4 @@
+import { HOST_SCALE } from '../../state/screen'
 import { useEffect, useRef, useState } from 'react'
 import { formatClock } from './time'
 import { useCabin } from '../../state/store'
@@ -98,7 +99,7 @@ function OpenPlayer() {
     const place = () => {
       const area = document.querySelector('.carplay')?.getBoundingClientRect()
       if (!area) return
-      const scale = window.devicePixelRatio
+      const scale = HOST_SCALE
       command({
         action: 'show',
         x: Math.round(area.left * scale),

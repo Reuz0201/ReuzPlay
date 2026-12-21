@@ -30,12 +30,23 @@ pub fn bridge_name() -> String {
     format!("Local\\WestPlay.Bridge.v{BRIDGE_VERSION}")
 }
 pub const BRIDGE_MAGIC: u32 = u32::from_le_bytes(*b"WPB7");
-pub const BRIDGE_VERSION: u32 = 29;
+pub const BRIDGE_VERSION: u32 = 30;
 
 /// Size of the app's frames, and the base size of the screen textures in the mod (`westplay_setup::game_mod`
 /// builds them from these).
+/// (ReuzPlay: these are the page's size, in its CSS pixels: the frame's are [`FRAME_WIDTH`] x [`FRAME_HEIGHT`].)
 pub const SCREEN_WIDTH: u32 = 1280;
 pub const SCREEN_HEIGHT: u32 = 720;
+
+/// ReuzPlay: the frame's pixels to each of the page's (the page drawn sharper at the same layout: owner 2026-12-21, the
+/// screen blurry from the driver's seat at 1280 x 720).
+pub const FRAME_SCALE: u32 = 3;
+pub const FRAME_SCALE_DIVISOR: u32 = 2;
+/// The app's frames as published to the game, and the screen textures' width in the mod (1920 x 1080).
+pub const FRAME_WIDTH: u32 = SCREEN_WIDTH * FRAME_SCALE / FRAME_SCALE_DIVISOR;
+pub const FRAME_HEIGHT: u32 = SCREEN_HEIGHT * FRAME_SCALE / FRAME_SCALE_DIVISOR;
+/// [`FRAME_SCALE`] as a number.
+pub const FRAME_SCALE_F32: f32 = FRAME_SCALE as f32 / FRAME_SCALE_DIVISOR as f32;
 
 /// One kind of in-cabin screen: the GPS UI scripts the mod patches for it (none for WestPlay's tablet, whose
 /// model shows the texture itself). See `screen_layouts.txt`.
@@ -52,7 +63,7 @@ impl ScreenLayout {
     /// Height of the screen texture of the layout at `index`: `SCREEN_HEIGHT` plus the index, so each
     /// layout's texture can be recognised by its size. The extra rows repeat the frame's bottom row.
     pub fn texture_height(index: usize) -> u32 {
-        SCREEN_HEIGHT + index as u32
+        FRAME_HEIGHT + index as u32
     }
 }
 
@@ -238,8 +249,8 @@ pub fn read_marks(text: &str) -> Vec<u64> {
 
 /// Index (in [`screen_layouts`]) of the layout whose screen texture has this size.
 pub fn screen_layout_for_texture(width: u32, height: u32) -> Option<usize> {
-    let index = height.checked_sub(SCREEN_HEIGHT)? as usize;
-    (width == SCREEN_WIDTH && index < screen_layouts().len()).then_some(index)
+    let index = height.checked_sub(FRAME_HEIGHT)? as usize;
+    (width == FRAME_WIDTH && index < screen_layouts().len()).then_some(index)
 }
 
 /// The cab's mark: a fully transparent texture the mod adds to the dashboard scripts of every truck the tablet goes
@@ -1185,12 +1196,12 @@ mod tests {
     #[test]
     fn screen_layouts_are_recognised_by_texture_size() {
         for index in 0..screen_layouts().len() {
-            assert_eq!(screen_layout_for_texture(SCREEN_WIDTH, ScreenLayout::texture_height(index)), Some(index));
+            assert_eq!(screen_layout_for_texture(FRAME_WIDTH, ScreenLayout::texture_height(index)), Some(index));
         }
         let past_last = ScreenLayout::texture_height(screen_layouts().len());
-        assert_eq!(screen_layout_for_texture(SCREEN_WIDTH, past_last), None);
-        assert_eq!(screen_layout_for_texture(SCREEN_WIDTH, SCREEN_HEIGHT - 1), None);
-        assert_eq!(screen_layout_for_texture(SCREEN_WIDTH + 1, SCREEN_HEIGHT), None);
+        assert_eq!(screen_layout_for_texture(FRAME_WIDTH, past_last), None);
+        assert_eq!(screen_layout_for_texture(FRAME_WIDTH, FRAME_HEIGHT - 1), None);
+        assert_eq!(screen_layout_for_texture(FRAME_WIDTH + 1, FRAME_HEIGHT), None);
     }
 
     #[test]

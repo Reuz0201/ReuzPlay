@@ -1,3 +1,4 @@
+import { HOST_SCALE } from '../../state/screen'
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { SafariList, SafariTabState } from '../../../shared/host'
 import { TextField } from '../../keyboard/TextField'
@@ -601,7 +602,7 @@ function ListMenu({ tab, list, presence }: { tab: number; list: SafariList; pres
     if (!content) return
     const box = content.getBoundingClientRect()
     const zoom = box.width / (content.offsetWidth || box.width || 1)
-    const scale = window.devicePixelRatio * zoom
+    const scale = HOST_SCALE * zoom
     const [width, height] = [content.offsetWidth, content.offsetHeight]
     if (!list.rect) {
       setPlace({ left: '50%', top: '50%', translate: '-50% -50%', maxHeight: height - 2 * LIST_GAP })

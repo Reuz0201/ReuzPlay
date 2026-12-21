@@ -6,10 +6,10 @@
 //! post-processing, flipping and mip generation, and switches the screen on and off with the truck's
 //! electrics.
 //!
-//! Every layout (`crates/shared/screen_layouts.txt`) has its own texture, [`SCREEN_WIDTH`] wide and
-//! [`SCREEN_HEIGHT`] plus the layout's index high, so its size tells which kind of screen the game is
+//! Every layout (`crates/shared/screen_layouts.txt`) has its own texture, [`FRAME_WIDTH`] wide and
+//! [`FRAME_HEIGHT`] plus the layout's index high, so its size tells which kind of screen the game is
 //! drawing; we publish that for the app, which picks its screen profile by it. App frames are
-//! [`SCREEN_WIDTH`] x [`SCREEN_HEIGHT`]; a texture's extra rows repeat the frame's bottom row.
+//! [`FRAME_WIDTH`] x [`FRAME_HEIGHT`]; a texture's extra rows repeat the frame's bottom row.
 //!
 //! We never touch the game's render targets; we only keep the screen texture filled: when the game binds it
 //! to draw a screen, we copy the newest app frame into it first.
@@ -26,7 +26,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 use westplay_shared::{
-    CAB_MARK_HEIGHT, CAB_MARK_WIDTH, PARKING_MARK_HEIGHT, PARKING_MARK_WIDTH, SCREEN_HEIGHT, SCREEN_WIDTH,
+    CAB_MARK_HEIGHT, CAB_MARK_WIDTH, PARKING_MARK_HEIGHT, PARKING_MARK_WIDTH, FRAME_HEIGHT, FRAME_WIDTH,
     ScreenLayout, TABLET, TRUCK_SUPPORTED, TRUCK_UNSUPPORTED, screen_layout_for_texture, screen_layouts,
     screen_supported,
 };
@@ -111,9 +111,11 @@ static CAB_MARK_SAID: AtomicBool = AtomicBool::new(false);
 /// Whether the tablet stays blank in this truck (`westplay_shared::tablet_apart_file`: owner 2026-10-26, a hookup any
 /// vehicle's set takes, kept from showing in those it mustn't), as the truck changes.
 static TABLET_BLANK: AtomicBool = AtomicBool::new(false);
-/// Whether the truck's own screen (not the tablet) has shown WestPlay since the truck changed: the tablet then stays
-/// blank in it (owner 2026-10-27). Both showing, the page was laid out for one and then the other every frame (a
-/// player's Scania S, its own screen and the tablet: 85 times a second, the page slowing and freezing).
+/// Whether the truck's own screen (not the tablet) has shown WestPlay since the truck changed: the tablet then
+/// mirrors it (ReuzPlay, 2026-12-21: tablets in the cab showing the same screen as the dashboard's), a copy of the
+/// frame the page draws for the truck's own screen, and never says its own layout to the app. (Both said, the page
+/// was laid out for one and then the other every frame: a player's Scania S, 85 times a second, the page slowing and
+/// freezing; so upstream kept the tablet blank there, owner 2026-10-27.)
 static OWN_SCREEN_SEEN: AtomicBool = AtomicBool::new(false);
 /// Whether the vehicle's own screen drawn since the vehicle changed is a bus's (`westplay_shared::bus_layout`): in a
 /// bus the tablet takes WestPlay over from it once drawn (owner 2026-11-13: players find the buses' screens small).
@@ -284,6 +286,13 @@ fn shows_here(tablet: bool, supported: bool, blank: bool, own_seen: bool, bus: b
     if tablet { supported && !blank && (!own_seen || bus) } else { supported && !(bus && tablet_took) }
 }
 
+/// Whether the tablet mirrors the truck's own screen (ReuzPlay): the truck's own screen shows WestPlay (`own_seen`,
+/// not a bus's, whose tablet takes over instead), the tablet not kept blank in this vehicle. It shows the same frame,
+/// laid out for the truck's own screen, and never has the page laid out for it.
+fn mirrors_own(tablet: bool, supported: bool, blank: bool, own_seen: bool, bus: bool) -> bool {
+    tablet && supported && !blank && own_seen && !bus
+}
+
 /// Whether a screen of WestPlay's, last drawn in frame `drawn` (0: none since the truck changed), was drawn
 /// lately at `frame`.
 fn drawn_lately(drawn: u64, frame: u64) -> bool {
@@ -451,6 +460,13 @@ unsafe fn refresh(context: &ID3D11DeviceContext, texture: ID3D11Texture2D, heigh
             bus,
             tablet_took,
         );
+        let mirror = mirrors_own(
+            tablet,
+            supported,
+            TABLET_BLANK.load(Ordering::Acquire),
+            OWN_SCREEN_SEEN.load(Ordering::Acquire),
+            bus,
+        );
         if tablet && here && bus && !TABLET_TOOK_BUS.swap(true, Ordering::AcqRel) {
             log!("tablet: shows WestPlay in this bus, the bus's own screen the game's again");
             // A parking camera the bus's screen showed is over WestPlay no more.
@@ -461,12 +477,12 @@ unsafe fn refresh(context: &ID3D11DeviceContext, texture: ID3D11Texture2D, heigh
         // The bus's own screen, the tablet having taken over: the game's, and only telling that the cab is drawn.
         let given_up = !tablet && bus && tablet_took;
         let lately = drawn_lately(SUPPORTED_DRAWN.load(Ordering::Acquire), frame);
-        if here {
+        if here || mirror {
             SUPPORTED_DRAWN.store(frame.max(1), Ordering::Release);
         }
         // WestPlay's truck while one of its screens was drawn lately (the tablet, beside the truck's own), and the bus
         // whose tablet took WestPlay over from its own screen.
-        let supported = here || lately || given_up;
+        let supported = here || mirror || lately || given_up;
         let was = ON_SUPPORTED_TRUCK.swap(supported, Ordering::AcqRel);
         ANY_SCREEN_DRAWN.store(frame.max(1), Ordering::Release);
         // Said for the app (the companion says a truck isn't WestPlay's): WestPlay's once a screen of WestPlay's has
@@ -483,8 +499,9 @@ unsafe fn refresh(context: &ID3D11DeviceContext, texture: ID3D11Texture2D, heigh
             let truck = truck.map(|truck| truck.id.as_str().to_owned()).unwrap_or_default();
             log!("screen: {} isn't WestPlay's in {truck}, the game's own shows", screen_layouts()[layout].id);
         }
-        // This screen WestPlay's itself: the truck's own, beside the tablet, keeps the game's.
-        let enabled = here && bridge::get().is_some_and(|b| b.host.screen_enabled.load(Ordering::Acquire) == 1);
+        // This screen WestPlay's itself, or the tablet mirroring the truck's own (the same frame copied).
+        let enabled =
+            (here || mirror) && bridge::get().is_some_and(|b| b.host.screen_enabled.load(Ordering::Acquire) == 1);
         let latest = if enabled { state.frames.update(&device, context) } else { None };
         match latest {
             Some((latest, version)) => {
@@ -503,7 +520,7 @@ unsafe fn refresh(context: &ID3D11DeviceContext, texture: ID3D11Texture2D, heigh
                             left: 0,
                             top: 0,
                             front: 0,
-                            right: SCREEN_WIDTH,
+                            right: FRAME_WIDTH,
                             bottom: screen.height,
                             back: 1,
                         };
@@ -518,7 +535,8 @@ unsafe fn refresh(context: &ID3D11DeviceContext, texture: ID3D11Texture2D, heigh
         // the tablet took over from: WestPlay stays laid out for the tablet as the player looks away from it).
         if let Some(bridge) = bridge::get() {
             let plugin = &bridge.plugin;
-            let on_it = (here || !lately) && !given_up;
+            // Never the mirroring tablet: the page stays laid out for the truck's own screen.
+            let on_it = (here || !lately) && !given_up && !mirror;
             if on_it {
                 let published = layout as u32 + 1;
                 if plugin.screen_layout.swap(published, Ordering::AcqRel) != published {
@@ -535,7 +553,7 @@ unsafe fn refresh(context: &ID3D11DeviceContext, texture: ID3D11Texture2D, heigh
     }
 }
 
-/// Copies an app frame ([`SCREEN_WIDTH`] x [`SCREEN_HEIGHT`]) into a screen texture of the given height,
+/// Copies an app frame ([`FRAME_WIDTH`] x [`FRAME_HEIGHT`]) into a screen texture of the given height,
 /// repeating the frame's bottom row in the texture's extra rows.
 ///
 /// # Safety
@@ -547,13 +565,13 @@ unsafe fn copy_frame(context: &ID3D11DeviceContext, screen: &ID3D11Texture2D, he
         context.CopySubresourceRegion(screen, 0, 0, 0, 0, frame, 0, None);
         let bottom_row = D3D11_BOX {
             left: 0,
-            top: SCREEN_HEIGHT - 1,
+            top: FRAME_HEIGHT - 1,
             front: 0,
-            right: SCREEN_WIDTH,
-            bottom: SCREEN_HEIGHT,
+            right: FRAME_WIDTH,
+            bottom: FRAME_HEIGHT,
             back: 1,
         };
-        for row in SCREEN_HEIGHT..height {
+        for row in FRAME_HEIGHT..height {
             context.CopySubresourceRegion(screen, 0, 0, row, 0, frame, 0, Some(&bottom_row));
         }
     }
@@ -568,7 +586,7 @@ unsafe fn create_transparent(device: &ID3D11Device) -> Option<ID3D11Texture2D> {
         // As tall as the tallest screen texture (the last layout's), so it covers any of them.
         let height = ScreenLayout::texture_height(screen_layouts().len() - 1);
         let desc = D3D11_TEXTURE2D_DESC {
-            Width: SCREEN_WIDTH,
+            Width: FRAME_WIDTH,
             Height: height,
             MipLevels: 1,
             ArraySize: 1,
@@ -579,10 +597,10 @@ unsafe fn create_transparent(device: &ID3D11Device) -> Option<ID3D11Texture2D> {
             CPUAccessFlags: 0,
             MiscFlags: 0,
         };
-        let zeros = vec![0u8; (SCREEN_WIDTH * height * 4) as usize];
+        let zeros = vec![0u8; (FRAME_WIDTH * height * 4) as usize];
         let initial = D3D11_SUBRESOURCE_DATA {
             pSysMem: zeros.as_ptr() as *const c_void,
-            SysMemPitch: SCREEN_WIDTH * 4,
+            SysMemPitch: FRAME_WIDTH * 4,
             SysMemSlicePitch: 0,
         };
         let mut texture = None;
@@ -757,6 +775,19 @@ mod tests {
         // ...but not once it has, nor in the vehicles it's kept blank in.
         assert!(!shows_here(true, true, false, true, false, false));
         assert!(!shows_here(true, true, true, false, false, false));
+    }
+
+    #[test]
+    fn the_tablet_mirrors_the_trucks_own_screen_once_it_shows_westplay() {
+        // The truck's own screen has shown WestPlay: the tablet copies it.
+        assert!(mirrors_own(true, true, false, true, false));
+        // Not before (it shows WestPlay itself then), nor kept blank, nor in a bus (it takes over), nor elsewhere.
+        assert!(!mirrors_own(true, true, false, false, false));
+        assert!(!mirrors_own(true, true, true, true, false));
+        assert!(!mirrors_own(true, true, false, true, true));
+        assert!(!mirrors_own(true, false, false, true, false));
+        // The truck's own screen never mirrors.
+        assert!(!mirrors_own(false, true, false, true, false));
     }
 
     #[test]

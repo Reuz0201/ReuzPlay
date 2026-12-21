@@ -645,8 +645,8 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                         } else {
                             "host: capturing (game not seen yet)"
                         });
-                        host.frame_width.store(config.width, Ordering::Relaxed);
-                        host.frame_height.store(config.height, Ordering::Relaxed);
+                        host.frame_width.store(frame_size(config.width), Ordering::Relaxed);
+                        host.frame_height.store(frame_size(config.height), Ordering::Relaxed);
                         host.frame_generation.store(generation, Ordering::Release);
                         status.adapter = Some(built.gpu.adapter_name.clone());
                         status.error = None;
@@ -1855,6 +1855,11 @@ const GAME_TIMEOUT: Duration = Duration::from_secs(3);
 /// ReuzPlay: how long the game, connected, goes without drawing the cab's screen before Chromium stops drawing its page.
 const CAB_UNDRAWN_AFTER: Duration = Duration::from_secs(3);
 
+/// ReuzPlay: a size of the page (its CSS pixels) in the frame's pixels (`westplay_shared::FRAME_SCALE`).
+fn frame_size(page: u32) -> u32 {
+    page * westplay_shared::FRAME_SCALE / westplay_shared::FRAME_SCALE_DIVISOR
+}
+
 impl Liveness {
     fn update(&mut self, heartbeat: u64, now: Instant) -> bool {
         match self.last {
@@ -2310,7 +2315,7 @@ fn build_pipeline(
     generation: u32,
 ) -> Result<Pipeline, Error> {
     let gpu = Gpu::new(luid)?;
-    let shared = Arc::new(SharedFrame::new(&gpu, config.width, config.height, generation)?);
+    let shared = Arc::new(SharedFrame::new(&gpu, frame_size(config.width), frame_size(config.height), generation)?);
     let capture = Capture::start(&gpu, &stage.visual()?, shared, bridge.clone())?;
     Ok(Pipeline { gpu, capture })
 }
