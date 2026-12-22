@@ -272,6 +272,8 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     webview::set_sharpness(if lines == 720 { 1.0 } else { westplay_shared::FRAME_SCALE_F32 });
     log!("screen: {lines}p");
     let webview = cab_webview(&stage, config.width, config.height, &config.data_dir.join("webview2"))?;
+    // The page's own chime plays from the truck's speakers, as the music does.
+    webview.add_startup_script(include_str!("cab_sound.js"))?;
     stage.add(&webview, true)?;
     startup::mark("host: cabin browser (WebView2) ready");
     match &config.content {
@@ -886,9 +888,12 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
             part_speakers = Some(found);
         }
 
-        // New Telegram messages, for the cab's banner.
-        for json in config.telegram.pump() {
-            let _ = webview.post_json(&json);
+        // New Telegram messages, for the cab's banner, and what its Telegram app asked for: posted once the cab is known.
+        let telegram = config.telegram.pump();
+        // The page wants the cab for a sound of its own, now.
+        let mut cab_wanted = false;
+        for line in config.telegram.take_log() {
+            log!("telegram: {line}");
         }
 
         for message in webview.take_page_messages() {
@@ -970,6 +975,9 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                     }
                 }
                 Some(PageMessage::Spectrum { on }) => spectrum = on,
+                Some(PageMessage::CabSound) => cab_wanted = true,
+                Some(PageMessage::TelegramChats { have }) => config.telegram.ask_chats(have),
+                Some(PageMessage::TelegramMessages { chat, have }) => config.telegram.ask_messages(chat, have),
                 Some(PageMessage::Brightness { level }) => {
                     screen_light = brightness::light(level);
                     if let Some(pipeline) = &pipeline {
@@ -1710,6 +1718,13 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
             if let Some(browser) = &mut safari {
                 browser.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
             }
+            // The page's chime for a new message, from the truck's speakers too: the cab as it is now. Not in a menu.
+            if (cab_wanted || !telegram.is_empty()) && electrics && !paused {
+                let _ = webview.post_json(&cab_sound_message(truck_speakers, head, outside, distance));
+            }
+        }
+        for json in telegram {
+            let _ = webview.post_json(&json);
         }
 
         // TruckersMP's players around the player, as the plugin last wrote them: to the page as they change (each
@@ -2454,6 +2469,19 @@ enum PageMessage {
     /// The music's spectrum wanted (the cab's Equalizer open) or not: the players measure it, and it's passed
     /// on to the page as they say it.
     Spectrum { on: bool },
+    /// The page is about to play a sound of its own (its volume tried in Settings): the cab as it is, please.
+    CabSound,
+    /// The Telegram app wants its chats (`have`: the ids of those whose photo it has).
+    TelegramChats {
+        #[serde(default)]
+        have: Vec<String>,
+    },
+    /// A chat opened in the Telegram app (`have`: its messages whose picture it has).
+    TelegramMessages {
+        chat: String,
+        #[serde(default)]
+        have: Vec<i32>,
+    },
     /// The screen's brightness, set in the cab's Settings (Appearance): the slider's place, 0 to 1
     /// (`brightness::light`). Posted as the page loads and whenever it changes.
     Brightness { level: f32 },
@@ -2542,6 +2570,22 @@ impl From<PageRouteAction> for westplay_shared::RouteAction {
 /// `{"type":"westplay","open":true}`: open (or close) WestPlay on the truck's screen.
 fn westplay_message(open: bool) -> String {
     serde_json::json!({ "type": "westplay", "open": open }).to_string()
+}
+
+/// `{"type":"cabSound","speakers":[…],"head":{…},"outside":false,"distance":0}`: the cab a sound of the page's own plays
+/// in (cab_sound.js), told just before it.
+fn cab_sound_message(
+    speakers: Option<&[speakers::Speaker]>,
+    head: speakers::Head,
+    outside: bool,
+    distance: f32,
+) -> String {
+    let head = head.is_sound().then_some(head);
+    let distance = if distance.is_finite() { distance } else { 0.0 };
+    serde_json::json!({
+        "type": "cabSound", "speakers": speakers, "head": head, "outside": outside, "distance": distance,
+    })
+    .to_string()
 }
 
 fn parse_page_message(message: &str) -> Option<PageMessage> {
@@ -2843,6 +2887,15 @@ mod tests {
         assert_eq!(
             parse_page_message(r#"{"type":"youtube","command":{"action":"pause"}}"#),
             Some(PageMessage::Youtube { command: crate::youtube::Command::Pause })
+        );
+        assert_eq!(
+            parse_page_message(r#"{"type":"telegramMessages","chat":"-1001","have":[4]}"#),
+            Some(PageMessage::TelegramMessages { chat: "-1001".into(), have: vec![4] })
+        );
+        assert_eq!(parse_page_message(r#"{"type":"cabSound"}"#), Some(PageMessage::CabSound));
+        assert_eq!(
+            parse_page_message(r#"{"type":"telegramChats"}"#),
+            Some(PageMessage::TelegramChats { have: vec![] })
         );
         assert_eq!(parse_page_message(r#"{"type":"other"}"#), None);
         assert_eq!(parse_page_message("not json"), None);

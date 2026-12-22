@@ -133,22 +133,46 @@ the whole screen instead.
 
 `crates/telegram` (`westplay-telegram`): a Telegram client of the player's own, in Rust (`grammers`, no C++ to build).
 The player signs in with their phone number, the code Telegram sends and, if they have one, their cloud password;
-after that, each incoming message is shown as a banner on the cab's screen. Only incoming messages are read, as they
-arrive (no history, no contacts, nothing is sent). Privacy: show the text or the name only; private chats only unless
+after that, each incoming message is shown as a banner on the cab's screen. Only incoming messages are shown, as they
+arrive, with their picture and the chat's photo; nothing is sent. A message that comes without its chat's name has it
+looked up, in the list of chats if need be (only the names are used). Privacy: show the text or the name only; private chats only unless
 groups, channels or bots are switched on. It needs the player's own `api_id` and `api_hash` from my.telegram.org.
 
+Reaching Telegram where it's blocked (`route.rs`): `grammers` connects to a relay of ours on 127.0.0.1 (SOCKS5, a
+password made each run, Telegram's addresses only), which takes the first way that answers a real MTProto request:
+Windows' system proxy (a VPN app in proxy mode, which plain sockets ignore), Telegram's WebSocket servers
+(`kws<N>.web.telegram.org/apiws`, with and without the name in the TLS greeting), the servers' own addresses. No third
+party's server. Measured from Russia on 2026-12-22 (home line, zapret running, so not known without it): direct,
+nothing; WebSocket, data centres 2 and 4 only (1, 3 and 5 don't connect); the system proxy, all five.
+`cargo test -p westplay-telegram routes -- --ignored --nocapture` measures it again; `REUZPLAY_TELEGRAM_NO_PROXY=1` runs
+the app as with the VPN off. The WebSocket servers take one packet a message: the relay keeps packets whole.
+
+The cab's Telegram app (`cabin/apps/telegram`, `cabin/state/telegramApp.ts`): the 30 latest chats and a chat's 30 latest
+messages, read only when the page asks (`crates/telegram/src/chats.rs`): as it opens, as a message comes in, and each
+minute while it's open. Nothing is sent or marked as seen; every chat is listed, whatever the notices are set to, but
+"name only" hides the words here too.
+
+The chime (`cabin/state/chime.ts`, `ui/public/sounds/telegram.mp3`): the cab's own page plays it through `cab_sound.js`,
+as the players do. The host posts `cabSound` (speakers, head, camera) just before a notice, only with the truck's
+electrics on and out of the game's menus; without it the page stays silent.
+
 Where it is wired:
+- `crates/telegram/src/incoming.rs`: a message's name, picture and chat photo; the words are told first, the pictures
+  after in the same notice again (`more`).
 - `crates/telegram/src/link.rs`: `Link`, shared by the app's commands and the host's loop. Keeps `credentials.json`,
   `settings.json` and `session.sqlite` in `<app local data>/telegram/` (the session is the key to the account: never
   share or commit it), starts the service when there are credentials, and turns notices into cab messages.
 - `crates/host`: `Config.telegram`; the loop calls `telegram.pump()` and posts each message to the cab's page.
 - `app/src/main.rs`: `telegram_*` commands (status, setup, request code, submit code/password, sign out, settings).
 - UI: companion Accounts page (`pages/TelegramPanel.tsx`, `companion/telegram.ts`); cab `HostMessage` `telegram`,
-  `cabin/state/telegram.ts` and `cabin/shell/TelegramBanner.tsx` (shown 6 s).
+  `cabin/state/telegram.ts` and `cabin/shell/TelegramBanner.tsx` (shown 9 to 16 s; animated stickers by `lottie-web`).
 
-Checked: the crate builds, 11 tests pass; tsc and 526 UI tests pass; the companion page was walked through in a browser
-with the preview's made-up answers; the cab's banner shows and leaves on a made-up host message. Not checked: the host/app
-Rust glue (Windows-only, not compiled here), the real sign-in against Telegram, how the banner looks on the game's screen.
+Checked (2026-12-22): the crate's tests; the client itself against Telegram without the proxy (a new key made and a
+request answered over the WebSocket servers, no account used); the companion page and the banners (words, emoji, a GIF,
+an animated sticker) in a browser with made-up messages; the app the same way, and the chime's way through two speakers
+with a made-up tone. Not checked: a real account's messages by the new routes, how
+the new banner looks on the game's screen. `connectHost.test.ts` fails 6 tests under Node 26 with or without this work
+(no `localStorage` there).
 
 ## Tuning
 

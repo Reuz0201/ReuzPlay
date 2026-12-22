@@ -91,17 +91,100 @@ export interface JobInfo {
 export type KeybindAction =
   'volumeUp' | 'volumeDown' | 'playPause' | 'nextTrack' | 'previousTrack' | 'brightnessDown' | 'brightnessUp'
 
+/** What a Telegram message has with it, or is (crates/telegram `Attachment`). */
+export interface TelegramAttachment {
+  kind:
+    | 'photo'
+    | 'sticker'
+    | 'gif'
+    | 'video'
+    | 'videoNote'
+    | 'voice'
+    | 'audio'
+    | 'file'
+    | 'location'
+    | 'contact'
+    | 'poll'
+    | 'dice'
+    | 'missedCall'
+    | 'other'
+  /** The sticker's emoji, or the dice's. */
+  emoji: string | null
+  /** A file's name, a song's title, a contact's, a place's. */
+  name: string | null
+  seconds: number | null
+  /** What it looks like, as a `data:` address: `null` until it's fetched, or where there's nothing to show. */
+  picture: TelegramPicture | null
+}
+
+export interface TelegramPicture {
+  format: 'image' | 'video' | 'lottie'
+  src: string
+}
+
 /** A Telegram message that came in, as much of it as the player lets the screen show (crates/telegram). */
 export interface TelegramNotice {
   id: number
+  /** The chat's id, as the Telegram app has it ('': the companion's example). */
+  chatId: string
   kind: 'private' | 'bot' | 'group' | 'channel'
   chat: string
   /** Who wrote it, in a group or channel; `null` in a private chat. */
   sender: string | null
   /** `null`: the player keeps the words off the screen (names only), or it's a picture, sticker, ... */
   text: string | null
-  media: boolean
+  attachment: TelegramAttachment | null
+  /** The player keeps what's written off the screen: only who wrote is told. */
+  hidden: boolean
+  /** The chat's photo (a `data:` address). */
+  avatar: string | null
+  /** Told before: the same message with its pictures, fetched meanwhile. */
+  more: boolean
   at: number
+}
+
+/** A chat in the Telegram app (crates/telegram chats.rs), its last message with it. */
+export interface TelegramChat {
+  id: string
+  kind: TelegramNotice['kind']
+  name: string
+  /** The player's own notes (Saved Messages). */
+  saved: boolean
+  unread: number
+  last: TelegramMessage | null
+}
+
+/** A message in the Telegram app. */
+export interface TelegramMessage {
+  id: number
+  /** The player wrote it. */
+  mine: boolean
+  /** Who wrote it, in a group. */
+  sender: string | null
+  text: string | null
+  /** Its picture comes apart (`telegramPicture`). */
+  attachment: TelegramAttachment | null
+  /** The player keeps what's written off the screen. */
+  hidden: boolean
+  at: number
+}
+
+/** What the Telegram app is told; a list is `null` when Telegram couldn't be asked. */
+export type TelegramAppMessage =
+  | { type: 'telegramStatus'; status: 'off' | 'connecting' | 'ready' }
+  | { type: 'telegramChats'; chats: TelegramChat[] | null }
+  | { type: 'telegramAvatar'; chat: string; src: string }
+  | { type: 'telegramMessages'; chat: string; messages: TelegramMessage[] | null }
+  | { type: 'telegramPicture'; chat: string; id: number; picture: TelegramPicture }
+
+/** The cab a sound of the page's own plays in, told just before a Telegram message (crates/host cab_sound.js). */
+export interface CabSoundMessage {
+  type: 'cabSound'
+  /** `null`: not known for this truck; the sound plays as it is. */
+  speakers: unknown[] | null
+  head: object | null
+  outside: boolean
+  distance: number
 }
 
 /** ReuzPlay: one of Convoy's other players: their number in the session, world x and z (m), and their name. */
@@ -109,6 +192,8 @@ export type ConvoyPlayer = [id: number, x: number, z: number, name: string]
 
 export type HostMessage =
   | { type: 'telegram'; notice: TelegramNotice }
+  | TelegramAppMessage
+  | CabSoundMessage
   | { type: 'telemetry'; data: Telemetry }
   | { type: 'truck'; data: TruckInfo }
   | { type: 'job'; data: JobInfo }
@@ -344,6 +429,12 @@ export type PageMessage =
   | ({ type: 'equalizer'; custom: boolean } & Equalizer)
   /** The music's spectrum wanted (Settings › Equalizer open) or not: the host answers `spectrum` as it plays. */
   | { type: 'spectrum'; on: boolean }
+  /** A sound of the page's own is about to be tried (Settings › Sound): the host answers `cabSound`. */
+  | { type: 'cabSound' }
+  /** The Telegram app wants its chats (`have`: those whose photo it has), or a chat's messages (`have`: those whose
+   * picture it has). */
+  | { type: 'telegramChats'; have: string[] }
+  | { type: 'telegramMessages'; chat: string; have: number[] }
   /** The screen's brightness, set in Settings › Appearance: the slider's place, 0 to 1. The host scales the light of
    * the whole frame the game shows with it (crates/host brightness.rs). */
   | { type: 'brightness'; level: number }

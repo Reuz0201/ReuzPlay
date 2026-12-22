@@ -322,6 +322,7 @@ let telegram: TelegramSnapshot = {
   configured: false,
   state: null,
   problem: null,
+  route: 'web',
   settings: { privacy: 'nameAndText', privateChats: true, groups: false, channels: false, bots: false, maxText: 120 },
 }
 
@@ -382,6 +383,8 @@ export function answer(command: string, args?: Record<string, unknown>): Promise
       return later(undefined)
     case 'telegram_sign_out':
       telegram = { ...telegram, state: { state: 'signedOut' } }
+      return later(undefined)
+    case 'telegram_example':
       return later(undefined)
     case 'telegram_settings':
       telegram = { ...telegram, settings: args?.settings as TelegramSnapshot['settings'] }

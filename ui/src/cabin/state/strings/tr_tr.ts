@@ -494,6 +494,7 @@ export const strings: Strings = {
     youtubeMusic: 'YouTube Music',
     safari: 'Safari',
     podcasts: 'Podcast’ler',
+    telegram: 'Telegram',
     calendar: 'Takvim',
     weather: 'Hava Durumu',
     settings: 'Ayarlar',

@@ -327,6 +327,10 @@ window.westplayCabSound = (media, say) => {
         if (audio?.context.state === 'suspended') audio.context.resume()
       } catch {}
     },
+    // Nothing to play for a while (the cab page's own chime, between two): the sound's context sleeps till `tick`.
+    rest() {
+      audio?.context.suspend()
+    },
     level: cabLevel,
   }
 }

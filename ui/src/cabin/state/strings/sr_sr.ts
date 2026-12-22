@@ -510,6 +510,7 @@ export const strings: Strings = {
     youtubeMusic: 'YouTube Music',
     safari: 'Safari',
     podcasts: 'Подкасти',
+    telegram: 'Telegram',
     calendar: 'Календар',
     weather: 'Време',
     settings: 'Подешавања',

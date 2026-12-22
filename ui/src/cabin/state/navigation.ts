@@ -28,13 +28,13 @@ export const RECENTS_LIMIT = APP_IDS.length
 
 /**
  * The sidebar's slots, as CarPlay's (owner 2026-11-03): not the last opened apps but one app of each kind, the
- * last used of it: a maps app, a music app, and Calendar, Weather, Settings or Safari (owner 2026-11-08). Each slot's apps, its first shown until another is used. A slot whose apps this release hasn't
+ * last used of it: a maps app, a music app, and Calendar, Weather, Settings, Safari (owner 2026-11-08) or Telegram. Each slot's apps, its first shown until another is used. A slot whose apps this release hasn't
  * is left out.
  */
 const SIDEBAR_SLOTS: readonly (readonly AppId[])[] = [
   ['maps'],
   ['music', 'spotify', 'youtubeMusic', 'podcasts'],
-  ['calendar', 'weather', 'settings', 'safari'],
+  ['calendar', 'weather', 'settings', 'safari', 'telegram'],
 ]
 
 /** At most this many: the last (Calendar, Weather, Settings or Safari) only where the screen has room

@@ -37,6 +37,7 @@ const ICON_FILES: [AppIconRole, string][] = [
   ['youtube', 'youtube'],
   ['youtubeMusic', 'youtube-music'],
   ['safari', 'safari'],
+  ['telegram', 'telegram'],
 ]
 
 /**

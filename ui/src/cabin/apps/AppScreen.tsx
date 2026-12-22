@@ -10,6 +10,7 @@ import { MusicApp } from './music/MusicApp'
 import { SafariApp } from './safari/SafariApp'
 import { SettingsApp } from './settings/SettingsApp'
 import { SpotifyApp } from './spotify/SpotifyApp'
+import { TelegramApp } from './telegram/TelegramApp'
 import { YouTubeMusicApp } from './youtubeMusic/YouTubeMusicApp'
 import { WeatherApp } from './weather/WeatherApp'
 import { YouTubeApp } from './youtube/YouTubeApp'
@@ -92,6 +93,8 @@ export function AppContent({ app }: { app: AppId }) {
       return <WeatherApp />
     case 'calendar':
       return <CalendarApp />
+    case 'telegram':
+      return <TelegramApp />
     case 'safari':
       return <SafariApp />
     default:

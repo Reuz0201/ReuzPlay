@@ -7,7 +7,8 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-use crate::notice::{Notice, Settings};
+use crate::notice::{Kind, Notice, Settings};
+use crate::route::Route;
 use crate::service::{Command, Config, Event, Problem, Service, State};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +27,8 @@ pub struct Snapshot {
     pub state: Option<State>,
     /// The last thing that went wrong (cleared by the next step).
     pub problem: Option<Problem>,
+    /// How Telegram was last reached.
+    pub route: Option<Route>,
     pub settings: Settings,
 }
 
@@ -35,6 +38,11 @@ struct Inner {
     service: Option<Service>,
     state: Option<State>,
     problem: Option<Problem>,
+    route: Option<Route>,
+    /// The cab's messages made here (the companion's example), for the next pump.
+    waiting: Vec<String>,
+    /// Lines for the app's log. Never what a message says, nor who wrote.
+    log: Vec<String>,
     /// Starting the service failed: not tried again until the player changes something.
     spawn_failed: bool,
 }
@@ -57,6 +65,9 @@ impl Link {
                 service: None,
                 state: None,
                 problem: None,
+                route: None,
+                waiting: Vec::new(),
+                log: Vec::new(),
                 spawn_failed: false,
             }),
         }
@@ -72,6 +83,7 @@ impl Link {
             configured: inner.credentials.is_some(),
             state: inner.state.clone(),
             problem: inner.problem,
+            route: inner.route,
             settings: inner.settings.clone(),
         }
     }
@@ -114,6 +126,25 @@ impl Link {
         self.send(Command::SignOut);
     }
 
+    /// The cab's app opened, or wants its list anew: where Telegram is, and the chats once they're read.
+    pub fn ask_chats(&self, have: Vec<String>) {
+        self.ask(Command::Chats { have });
+    }
+
+    /// A chat opened in the cab's app.
+    pub fn ask_messages(&self, chat: String, have: Vec<i32>) {
+        self.ask(Command::Messages { chat, have });
+    }
+
+    fn ask(&self, command: Command) {
+        let mut inner = self.lock();
+        let status = status_message(inner.state.as_ref());
+        inner.waiting.push(status);
+        if let (Some(service), Some(State::SignedIn { .. })) = (&inner.service, &inner.state) {
+            service.send(command);
+        }
+    }
+
     pub fn set_settings(&self, settings: Settings) {
         if std::fs::create_dir_all(&self.dir).is_ok() {
             if let Ok(text) = serde_json::to_string(&settings) {
@@ -125,6 +156,30 @@ impl Link {
         if let Some(service) = &inner.service {
             service.send(Command::Settings(settings));
         }
+    }
+
+    /// An example on the cab's screen, to see how a message shows (the companion's button).
+    pub fn example(&self, name: &str, text: &str) {
+        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        let notice = Notice {
+            id: at.subsec_nanos() as i32,
+            chat_id: String::new(),
+            kind: Kind::Private,
+            chat: name.to_owned(),
+            sender: None,
+            text: Some(text.to_owned()),
+            attachment: None,
+            hidden: false,
+            avatar: None,
+            more: false,
+            at: at.as_secs() as i64,
+        };
+        self.lock().waiting.extend(cab_message(&notice));
+    }
+
+    /// What to write in the app's log since the last call.
+    pub fn take_log(&self) -> Vec<String> {
+        std::mem::take(&mut self.lock().log)
     }
 
     fn send(&self, command: Command) {
@@ -163,11 +218,10 @@ impl Link {
         if inner.service.is_none() && inner.credentials.is_some() && !inner.spawn_failed {
             self.start(&mut inner);
         }
-        let events = match &inner.service {
-            Some(service) => service.take_events(),
-            None => return Vec::new(),
-        };
-        apply(&mut inner, events)
+        let events = inner.service.as_ref().map(Service::take_events).unwrap_or_default();
+        let mut messages = std::mem::take(&mut inner.waiting);
+        messages.extend(apply(&mut inner, events));
+        messages
     }
 
     /// Stops the service (the app is closing).
@@ -183,10 +237,32 @@ fn apply(inner: &mut Inner, events: Vec<Event>) -> Vec<String> {
     for event in events {
         match event {
             Event::State(state) => {
-                inner.problem = None;
+                // Trying again: what went wrong stays told until it's put right.
+                if state != State::Connecting {
+                    inner.problem = None;
+                }
+                let name = match &state {
+                    State::Connecting => "connecting",
+                    State::SignedOut => "signed out",
+                    State::CodeSent => "code sent",
+                    State::PasswordNeeded { .. } => "password needed",
+                    State::SignedIn { .. } => "signed in",
+                };
+                inner.log.push(name.to_owned());
+                messages.push(status_message(Some(&state)));
                 inner.state = Some(state);
             }
-            Event::Failed { problem, .. } => inner.problem = Some(problem),
+            Event::Route(route) => {
+                if inner.route != Some(route) {
+                    inner.log.push(format!("reached by {route:?}"));
+                }
+                inner.route = Some(route);
+            }
+            Event::Failed { problem, detail } => {
+                inner.log.push(format!("{problem:?}: {detail}"));
+                inner.problem = Some(problem);
+            }
+            Event::App(told) => messages.extend(serde_json::to_string(&told).ok()),
             Event::Notice(notice) => {
                 if let Some(json) = cab_message(&notice) {
                     messages.push(json);
@@ -195,6 +271,16 @@ fn apply(inner: &mut Inner, events: Vec<Event>) -> Vec<String> {
         }
     }
     messages
+}
+
+/// `{"type":"telegramStatus","status":"ready"}`: whether the cab's app has an account to read (`off`: none signed in).
+fn status_message(state: Option<&State>) -> String {
+    let status = match state {
+        Some(State::SignedIn { .. }) => "ready",
+        Some(State::Connecting) => "connecting",
+        _ => "off",
+    };
+    serde_json::json!({ "type": "telegramStatus", "status": status }).to_string()
 }
 
 /// The message the cab's page gets for a notice.
@@ -257,15 +343,22 @@ mod tests {
             service: None,
             state: None,
             problem: None,
+            route: None,
+            waiting: Vec::new(),
+            log: Vec::new(),
             spawn_failed: false,
         };
         let notice = Notice {
             id: 1,
+            chat_id: "7".into(),
             kind: Kind::Private,
             chat: "Anna".into(),
             sender: None,
             text: Some("hi".into()),
-            media: false,
+            attachment: None,
+            hidden: false,
+            avatar: None,
+            more: false,
             at: 0,
         };
         let messages = apply(
@@ -278,13 +371,35 @@ mod tests {
         );
         assert_eq!(inner.state, Some(State::CodeSent));
         assert_eq!(inner.problem, Some(Problem::WrongCode));
-        assert_eq!(messages.len(), 1);
-        let value: serde_json::Value = serde_json::from_str(&messages[0]).unwrap();
+        assert_eq!(messages.len(), 2);
+        assert!(messages[0].contains("telegramStatus"));
+        let value: serde_json::Value = serde_json::from_str(&messages[1]).unwrap();
         assert_eq!(value["type"], "telegram");
         assert_eq!(value["notice"]["chat"], "Anna");
         assert_eq!(value["notice"]["text"], "hi");
-        // A new state clears the problem.
+        // Trying again doesn't clear the problem; a new state does.
+        apply(&mut inner, vec![Event::State(State::Connecting)]);
+        assert_eq!(inner.problem, Some(Problem::WrongCode));
         apply(&mut inner, vec![Event::State(State::SignedOut)]);
         assert_eq!(inner.problem, None);
+        // The log never has who wrote or what.
+        assert!(inner.log.iter().all(|line| !line.contains("Anna") && !line.contains("hi ")));
+    }
+
+    #[test]
+    fn the_app_is_told_there_is_no_account() {
+        let link = Link::new(dir("app"));
+        link.ask_chats(Vec::new());
+        assert_eq!(link.pump(), [r#"{"status":"off","type":"telegramStatus"}"#]);
+    }
+
+    #[test]
+    fn the_example_needs_no_sign_in() {
+        let link = Link::new(dir("example"));
+        link.example("Соня", "привет");
+        let messages = link.pump();
+        assert_eq!(messages.len(), 1);
+        assert!(messages[0].contains("Соня"));
+        assert!(link.pump().is_empty());
     }
 }

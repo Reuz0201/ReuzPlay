@@ -74,7 +74,9 @@ import type { OemMode } from './oem'
 import { INITIAL_POWER, power, type PowerEvent, type PowerState } from './power'
 import { isScreenLayoutId, type ScreenLayoutId } from './screen'
 import { DEFAULT_TEXT_SIZE, STEPS_ADDED_BELOW, toTextSize } from './textSize'
+import { chime, hearCab } from './chime'
 import { showTelegram } from './telegram'
+import { noticeInTelegramApp, receiveTelegramApp } from './telegramApp'
 
 /** The Dashboard's widgets the player can turn off (turn-by-turn always shows while there's a route). */
 export type DashboardWidget = 'nowPlaying' | 'destination' | 'weather'
@@ -113,6 +115,10 @@ interface CabinState {
    * (Recommended, flat): kept with ReuzPlay's settings, the host sends them. */
   equalizer: Equalizer
   equalizerCustom: boolean
+  /** Telegram's sound as a message comes in (Settings › Sound). */
+  telegramSound: boolean
+  /** How loud it is: its slider's place, 0 to 1. */
+  telegramVolume: number
   /** The screen's brightness (Settings › Appearance): the slider's place, 0 to 1, full at 1. The host scales the
    * light of everything on the screen by it (owner 2026-11-11: "real brightness. Not just a black overlay"). */
   brightness: number
@@ -148,6 +154,8 @@ interface CabinState {
   chooseEqualizer(custom: boolean): void
   /** The curve flat again. */
   resetEqualizer(): void
+  setTelegramSound(on: boolean): void
+  setTelegramVolume(level: number): void
   setBrightness(level: number): void
   setFrameRate(fps: FrameRate): void
   /** A tablet's choice (0: Tablet 1, the hanging one; 1: Tablet 2, the standing one), in Settings › Screens. */
@@ -172,11 +180,15 @@ type Persisted = Pick<
   | 'hours24'
   | 'textSize'
   | 'reduceTransparency'
+  | 'telegramSound'
+  | 'telegramVolume'
   | 'brightness'
   | 'frameRate'
   | 'tablets'
   | 'resolution'
 >
+
+const TELEGRAM_VOLUME = 0.8
 
 const ALL_WIDGETS: Record<DashboardWidget, boolean> = { nowPlaying: true, destination: true, weather: true }
 
@@ -199,6 +211,8 @@ export const useCabin = create<CabinState>()(
       mapRoads: true,
       equalizer: FLAT,
       equalizerCustom: false,
+      telegramSound: true,
+      telegramVolume: TELEGRAM_VOLUME,
       brightness: 1,
       frameRate: 30,
       tablets: SAME_AS_MAIN,
@@ -231,6 +245,8 @@ export const useCabin = create<CabinState>()(
         set({ equalizer: FLAT })
         if (isInHost()) postToHost({ type: 'equalizer', custom: useCabin.getState().equalizerCustom, ...FLAT })
       },
+      setTelegramSound: (telegramSound) => set({ telegramSound }),
+      setTelegramVolume: (level) => set({ telegramVolume: Math.max(0, Math.min(1, level)) }),
       setBrightness: (level) => set({ brightness: Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 1 }),
       setFrameRate: (frameRate) => set({ frameRate: toFrameRate(frameRate) }),
       setTablet: (tablet, choice) =>
@@ -280,6 +296,8 @@ export const useCabin = create<CabinState>()(
         hours24: state.hours24,
         textSize: state.textSize,
         reduceTransparency: state.reduceTransparency,
+        telegramSound: state.telegramSound,
+        telegramVolume: state.telegramVolume,
         brightness: state.brightness,
         frameRate: state.frameRate,
         tablets: state.tablets,
@@ -319,6 +337,10 @@ function sanitize(stored: Partial<Persisted> | undefined): Partial<Persisted> {
   if (typeof stored.hours24 === 'boolean') result.hours24 = stored.hours24
   if (stored.textSize !== undefined) result.textSize = toTextSize(stored.textSize)
   if (typeof stored.reduceTransparency === 'boolean') result.reduceTransparency = stored.reduceTransparency
+  if (typeof stored.telegramSound === 'boolean') result.telegramSound = stored.telegramSound
+  if (typeof stored.telegramVolume === 'number' && Number.isFinite(stored.telegramVolume)) {
+    result.telegramVolume = Math.max(0, Math.min(1, stored.telegramVolume))
+  }
   if (typeof stored.brightness === 'number' && Number.isFinite(stored.brightness)) {
     result.brightness = Math.max(0, Math.min(1, stored.brightness))
   }
@@ -673,7 +695,20 @@ function receiveHostMessage(now: () => number): (message: HostMessage) => void {
         useLive.setState((live) => ({ keybind: { action: message.action, count: (live.keybind?.count ?? 0) + 1 } }))
         break
       case 'telegram':
-        showTelegram(message.notice)
+        if (!noticeInTelegramApp(message.notice)) showTelegram(message.notice)
+        if (!message.notice.more && useCabin.getState().telegramSound) {
+          chime(useCabin.getState().telegramVolume)
+        }
+        break
+      case 'cabSound':
+        hearCab(message)
+        break
+      case 'telegramStatus':
+      case 'telegramChats':
+      case 'telegramAvatar':
+      case 'telegramMessages':
+      case 'telegramPicture':
+        receiveTelegramApp(message)
         break
       case 'truckersmp':
         useLive.setState({

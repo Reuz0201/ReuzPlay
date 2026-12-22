@@ -35,7 +35,8 @@ pub struct Settings {
     pub groups: bool,
     pub channels: bool,
     pub bots: bool,
-    /// Most characters of a message's text shown; more are cut with an ellipsis.
+    /// Most characters of a message's text sent to the screen; more are cut with an ellipsis (the banner has room for
+    /// about these).
     pub max_text: usize,
 }
 
@@ -56,18 +57,78 @@ impl Settings {
     }
 }
 
+/// What a message has with it, or is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AttachmentKind {
+    Photo,
+    Sticker,
+    Gif,
+    Video,
+    /// A round video message.
+    VideoNote,
+    Voice,
+    Audio,
+    File,
+    Location,
+    Contact,
+    Poll,
+    Dice,
+    /// A call the player didn't take.
+    MissedCall,
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Attachment {
+    pub kind: AttachmentKind,
+    /// The sticker's emoji, or the dice's.
+    pub emoji: Option<String>,
+    /// A file's name, a song's title, a contact's, a place's.
+    pub name: Option<String>,
+    pub seconds: Option<u32>,
+    /// What it looks like; none until it's fetched, or where there's nothing to show.
+    pub picture: Option<Picture>,
+}
+
+impl Attachment {
+    pub fn new(kind: AttachmentKind) -> Self {
+        Self { kind, emoji: None, name: None, seconds: None, picture: None }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Format {
+    Image,
+    /// Played over and over, without sound: a GIF, a video sticker.
+    Video,
+    /// An animated sticker: Lottie, gzipped.
+    Lottie,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Picture {
+    pub format: Format,
+    /// A `data:` address: nothing is written to disk.
+    pub src: String,
+}
+
 /// A new message as the client saw it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Raw {
     pub id: i32,
+    pub chat_id: String,
     pub kind: Kind,
     /// The chat's name (a person's, a group's, a channel's).
     pub chat: String,
     /// Who wrote it, in a group: the chat's name is the group's, not theirs.
     pub sender: Option<String>,
     pub text: String,
-    /// It has a picture, file, voice message or such with it.
-    pub media: bool,
+    /// The picture, file, voice message or such with it.
+    pub attachment: Option<Attachment>,
     /// Unix time, seconds.
     pub at: i64,
 }
@@ -77,12 +138,21 @@ pub struct Raw {
 #[serde(rename_all = "camelCase")]
 pub struct Notice {
     pub id: i32,
+    /// The chat, as the cab's app knows it (chats.rs).
+    pub chat_id: String,
     pub kind: Kind,
     pub chat: String,
     pub sender: Option<String>,
     /// The message's words, cut short; none when the player keeps them off the screen or there are none (media).
     pub text: Option<String>,
-    pub media: bool,
+    /// What came with it; none when the player keeps what's written off the screen.
+    pub attachment: Option<Attachment>,
+    /// The player keeps what's written off the screen: only who wrote is told.
+    pub hidden: bool,
+    /// The chat's photo, a `data:` address; none until it's fetched, or where it has none.
+    pub avatar: Option<String>,
+    /// The notice was sent before: this is the same with its pictures, fetched meanwhile.
+    pub more: bool,
     pub at: i64,
 }
 
@@ -100,7 +170,21 @@ pub fn shape(raw: Raw, settings: &Settings) -> Option<Notice> {
     };
     // In a group the sender is told with the chat; in a private chat the chat's name is the sender's.
     let sender = if raw.kind == Kind::Group { raw.sender.filter(|name| !name.is_empty()) } else { None };
-    Some(Notice { id: raw.id, kind: raw.kind, chat: raw.chat, sender, text, media: raw.media, at: raw.at })
+    let hidden = settings.privacy == Privacy::NameOnly;
+    let attachment = raw.attachment.filter(|_| !hidden);
+    Some(Notice {
+        id: raw.id,
+        chat_id: raw.chat_id,
+        kind: raw.kind,
+        chat: raw.chat,
+        sender,
+        text,
+        attachment,
+        hidden,
+        avatar: None,
+        more: false,
+        at: raw.at,
+    })
 }
 
 /// `text` on one line (its line breaks and runs of spaces as one space), at most `max` characters, an ellipsis
@@ -123,7 +207,7 @@ mod tests {
     use super::*;
 
     fn raw(kind: Kind, text: &str) -> Raw {
-        Raw { id: 1, kind, chat: "Соня".into(), sender: Some("Соня".into()), text: text.into(), media: false, at: 0 }
+        Raw { id: 1, chat_id: "7".into(), kind, chat: "Соня".into(), sender: Some("Соня".into()), text: text.into(), attachment: None, at: 0 }
     }
 
     #[test]
@@ -139,6 +223,11 @@ mod tests {
         let settings = Settings { privacy: Privacy::NameOnly, ..Settings::default() };
         let notice = shape(raw(Kind::Private, "секрет"), &settings).unwrap();
         assert_eq!(notice.text, None);
+        assert!(notice.hidden);
+        // Nor what came with them.
+        let mut message = raw(Kind::Private, "");
+        message.attachment = Some(Attachment::new(AttachmentKind::Photo));
+        assert_eq!(shape(message, &settings).unwrap().attachment, None);
     }
 
     #[test]
@@ -179,9 +268,9 @@ mod tests {
     #[test]
     fn media_without_words_has_no_text() {
         let mut message = raw(Kind::Private, "");
-        message.media = true;
+        message.attachment = Some(Attachment::new(AttachmentKind::Sticker));
         let notice = shape(message, &Settings::default()).unwrap();
-        assert!(notice.media);
+        assert_eq!(notice.attachment.unwrap().kind, AttachmentKind::Sticker);
         assert_eq!(notice.text, None);
     }
 

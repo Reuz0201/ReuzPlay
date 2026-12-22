@@ -73,6 +73,12 @@ fn telegram_settings(telegram: State<Telegram>, settings: westplay_telegram::Set
     telegram.0.set_settings(settings);
 }
 
+/// An example message on the cab's screen, in the companion's language.
+#[tauri::command]
+fn telegram_example(telegram: State<Telegram>, name: String, text: String) {
+    telegram.0.example(&name, &text);
+}
+
 /// The player's settings: kept on disk, applied live by the host thread, changed from the companion window.
 struct SettingsStore {
     file: SettingsFile,
@@ -259,6 +265,7 @@ fn main() {
             telegram_submit_password,
             telegram_sign_out,
             telegram_settings,
+            telegram_example,
             youtube_sign_in,
             youtube_sign_out,
             youtube_check,

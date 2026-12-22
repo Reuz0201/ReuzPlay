@@ -493,6 +493,7 @@ export const strings: Strings = {
     youtubeMusic: 'YouTube Music',
     safari: 'Safari',
     podcasts: '팟캐스트',
+    telegram: 'Telegram',
     calendar: '캘린더',
     weather: '날씨',
     settings: '설정',

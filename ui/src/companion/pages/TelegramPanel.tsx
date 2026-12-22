@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Checking, Group, Note, Row, Switch } from '../room/parts'
 import {
+  telegramExample,
   telegramRequestCode,
   telegramSetup,
   telegramSettings,
@@ -51,7 +52,12 @@ export function TelegramPanel() {
         ) : state === null || state.state === 'connecting' ? (
           <Row title={w.connecting} accessory={<Checking />} />
         ) : state.state === 'signedOut' ? (
-          <Field label={w.phone} button={w.sendCode} type="text" send={(phone) => telegramRequestCode(phone).then(refresh)} />
+          <Field
+            label={w.phone}
+            button={w.sendCode}
+            type="text"
+            send={(phone) => telegramRequestCode(phone).then(refresh)}
+          />
         ) : state.state === 'codeSent' ? (
           <Field label={w.code} button={w.signIn} type="text" send={(code) => telegramSubmitCode(code).then(refresh)} />
         ) : state.state === 'passwordNeeded' ? (
@@ -73,12 +79,38 @@ export function TelegramPanel() {
             }
           />
         )}
+        {state?.state === 'signedIn' && snapshot?.route && (
+          <Row title={w.connection} detail={w.routes[snapshot.route]} />
+        )}
+        <Example w={w} />
       </Group>
       {snapshot?.problem && <Note tone="bad">{w.problems[snapshot.problem]}</Note>}
-      {snapshot?.configured && state?.state === 'signedIn' && <Choices w={w} settings={snapshot.settings} done={refresh} />}
+      {snapshot?.configured && state?.state === 'signedIn' && (
+        <Choices w={w} settings={snapshot.settings} done={refresh} />
+      )}
       {snapshot && !snapshot.configured && <Note tone="calm">{w.notConfigured}</Note>}
       <Note tone="calm">{w.note}</Note>
     </>
+  )
+}
+
+/** A made-up message on the truck's screen: words one time, emoji the next. */
+function Example({ w }: { w: ReturnType<typeof telegramWords> }) {
+  const shown = useRef(0)
+  const show = () => {
+    const text = w.exampleTexts[shown.current++ % w.exampleTexts.length]
+    void telegramExample(w.exampleName, text).catch(() => {})
+  }
+  return (
+    <Row
+      title={w.example}
+      detail={w.exampleDetail}
+      accessory={
+        <Button glass small onClick={show}>
+          {w.show}
+        </Button>
+      }
+    />
   )
 }
 
@@ -149,8 +181,25 @@ function Credentials({ w, done }: { w: ReturnType<typeof telegramWords>; done():
       title={`${w.apiId} / ${w.apiHash}`}
       accessory={
         <span className="tg-field">
-          <input className="tg-input tg-short" value={id} placeholder={w.apiId} aria-label={w.apiId} inputMode="numeric" autoComplete="off" spellCheck={false} onChange={(event) => setId(event.target.value)} />
-          <input className="tg-input" value={hash} placeholder={w.apiHash} aria-label={w.apiHash} autoComplete="off" spellCheck={false} onChange={(event) => setHash(event.target.value)} />
+          <input
+            className="tg-input tg-short"
+            value={id}
+            placeholder={w.apiId}
+            aria-label={w.apiId}
+            inputMode="numeric"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setId(event.target.value)}
+          />
+          <input
+            className="tg-input"
+            value={hash}
+            placeholder={w.apiHash}
+            aria-label={w.apiHash}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setHash(event.target.value)}
+          />
           <Button glass small busy={busy} disabled={!valid} onClick={save}>
             {w.save}
           </Button>

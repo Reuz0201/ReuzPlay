@@ -40,6 +40,7 @@ const ROLES: AppIconRole[] = [
   'youtube',
   'youtubeMusic',
   'safari',
+  'telegram',
 ]
 
 /** Every icon file an icon set (`null`: ReuzPlay's own) can show, in both looks. */

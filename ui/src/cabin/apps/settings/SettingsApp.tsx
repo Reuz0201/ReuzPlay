@@ -19,7 +19,9 @@ import {
 } from '../safari/safari'
 import { timeframeName } from '../safari/SafariApp'
 import { DASHBOARD_WIDGETS, type DashboardWidget, FRAME_RATES, RESOLUTIONS, useCabin, useLive } from '../../state/store'
-import { useScreensText, useText } from '../../state/text'
+import { tryChime } from '../../state/chime'
+import { telegramWords } from '../../state/telegramApp'
+import { useLanguage, useScreensText, useText } from '../../state/text'
 import { TABLET_APPS, type TabletChoice } from '../../state/regions'
 import { TEXT_SIZES } from '../../state/textSize'
 import {
@@ -32,6 +34,7 @@ import {
   ScreensGlyph,
   SoundGlyph,
   SunGlyph,
+  VolumeGlyph,
   WallpaperGlyph,
 } from './glyphs'
 import { type SettingsPage, useSettings } from './settings'
@@ -417,6 +420,49 @@ function BrightnessSlider() {
   const text = useText()
   const level = useCabin((state) => state.brightness)
   const setLevel = useCabin((state) => state.setBrightness)
+  return (
+    <LevelSlider
+      label={text.settings.brightness}
+      level={level}
+      setLevel={setLevel}
+      least={<SunGlyph />}
+      most={<SunGlyph large />}
+    />
+  )
+}
+
+/** How loud Telegram's sound is: heard at the level as it's let go (state/chime.ts). */
+function TelegramVolumeSlider({ label }: { label: string }) {
+  const level = useCabin((state) => state.telegramVolume)
+  const setLevel = useCabin((state) => state.setTelegramVolume)
+  return (
+    <LevelSlider
+      label={label}
+      level={level}
+      setLevel={setLevel}
+      onDone={() => tryChime(useCabin.getState().telegramVolume)}
+      least={<VolumeGlyph />}
+      most={<VolumeGlyph loud />}
+    />
+  )
+}
+
+/** A slider from 0 to 1 between two pictures, dragged or tapped; `onDone` as it's let go. */
+function LevelSlider({
+  label,
+  level,
+  setLevel,
+  onDone,
+  least,
+  most,
+}: {
+  label: string
+  level: number
+  setLevel: (level: number) => void
+  onDone?: () => void
+  least: ReactNode
+  most: ReactNode
+}) {
   const track = useRef<HTMLDivElement>(null)
   const [held, setHeld] = useState(false)
   const follow = (event: PointerEvent) => {
@@ -428,14 +474,14 @@ function BrightnessSlider() {
   return (
     <div className="text-size-row">
       <span className="brightness-sun">
-        <SunGlyph />
+        {least}
       </span>
       <div
         ref={track}
         className={held ? 'text-size-track dragging' : 'text-size-track'}
         data-own-drag
         role="slider"
-        aria-label={text.settings.brightness}
+        aria-label={label}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(level * 100)}
@@ -445,7 +491,10 @@ function BrightnessSlider() {
           follow(event)
         }}
         onPointerMove={(event) => held && follow(event)}
-        onPointerUp={() => setHeld(false)}
+        onPointerUp={() => {
+          setHeld(false)
+          onDone?.()
+        }}
         onPointerCancel={() => setHeld(false)}
       >
         <span className="text-size-line" />
@@ -453,7 +502,7 @@ function BrightnessSlider() {
         <span className="text-size-thumb" style={{ left: at }} />
       </div>
       <span className="brightness-sun">
-        <SunGlyph large />
+        {most}
       </span>
     </div>
   )
@@ -638,6 +687,9 @@ function SoundPage() {
   const text = useText()
   const open = useSettings((state) => state.open)
   const custom = useCabin((state) => state.equalizerCustom)
+  const telegram = telegramWords(useLanguage())
+  const telegramSound = useCabin((state) => state.telegramSound)
+  const setTelegramSound = useCabin((state) => state.setTelegramSound)
   return (
     <Page title={text.settings.sound}>
       <Group>
@@ -647,6 +699,15 @@ function SoundPage() {
           onOpen={() => open('equalizer')}
         />
       </Group>
+      {/* ReuzPlay: Telegram's sound as a message comes in (state/chime.ts). */}
+      <Group footer={telegram.soundNote}>
+        <SwitchRow label={telegram.sound} on={telegramSound} onToggle={setTelegramSound} />
+      </Group>
+      {telegramSound && (
+        <Group header={telegram.volume}>
+          <TelegramVolumeSlider label={telegram.volume} />
+        </Group>
+      )}
     </Page>
   )
 }

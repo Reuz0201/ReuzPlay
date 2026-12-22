@@ -10,6 +10,9 @@ export type TelegramState =
 
 export type TelegramProblem = 'wrongCode' | 'wrongPassword' | 'phone' | 'signUp' | 'network'
 
+/** How Telegram is reached (crates/telegram `Route`). */
+export type TelegramRoute = 'systemProxy' | 'web' | 'webUnnamed' | 'direct'
+
 export interface TelegramSettings {
   privacy: 'nameAndText' | 'nameOnly'
   privateChats: boolean
@@ -23,6 +26,7 @@ export interface TelegramSnapshot {
   configured: boolean
   state: TelegramState | null
   problem: TelegramProblem | null
+  route: TelegramRoute | null
   settings: TelegramSettings
 }
 
@@ -32,6 +36,7 @@ export const telegramRequestCode = (phone: string) => call<void>('telegram_reque
 export const telegramSubmitCode = (code: string) => call<void>('telegram_submit_code', { code })
 export const telegramSubmitPassword = (password: string) => call<void>('telegram_submit_password', { password })
 export const telegramSignOut = () => call<void>('telegram_sign_out')
+export const telegramExample = (name: string, text: string) => call<void>('telegram_example', { name, text })
 export const telegramSettings = (settings: TelegramSettings) => call<void>('telegram_settings', { settings })
 
 /** The page's words (English, Russian where the system's is): kept here, not in the companion's language files. */
@@ -40,7 +45,8 @@ export function telegramWords(language: string) {
   return ru
     ? {
         title: 'Telegram',
-        notConfigured: 'Нужны свои api_id и api_hash с my.telegram.org (раздел API development tools). Они остаются только на этом ПК.',
+        notConfigured:
+          'Нужны свои api_id и api_hash с my.telegram.org (раздел API development tools). Они остаются только на этом ПК.',
         apiId: 'api_id',
         apiHash: 'api_hash',
         save: 'Сохранить',
@@ -59,13 +65,25 @@ export function telegramWords(language: string) {
         groups: 'Группы',
         channels: 'Каналы',
         bots: 'Боты',
-        note: 'Приложение только читает новые входящие сообщения и ничего не отправляет.',
+        note: 'ReuzPlay только показывает новые входящие сообщения и ничего не отправляет.',
+        connection: 'Связь',
+        routes: {
+          systemProxy: 'Через VPN-приложение (системный прокси)',
+          web: 'Через веб-вход Telegram, VPN не нужен',
+          webUnnamed: 'Через веб-вход Telegram, VPN не нужен',
+          direct: 'Напрямую',
+        } satisfies Record<TelegramRoute, string>,
+        example: 'Пример сообщения',
+        exampleDetail: 'Покажет его на экране грузовика',
+        show: 'Показать',
+        exampleName: 'Соня',
+        exampleTexts: ['Привет! Ты уже подъезжаешь? Мы ждём тебя у склада, выгрузка до шести.', '😂😂'],
         problems: {
           wrongCode: 'Неверный код.',
           wrongPassword: 'Неверный пароль.',
           phone: 'Telegram не принял номер (или просит подождать).',
           signUp: 'Этот номер не зарегистрирован в Telegram: зарегистрируйтесь в приложении Telegram.',
-          network: 'Нет связи с Telegram.',
+          network: 'Нет связи с Telegram. ReuzPlay пробует снова сам.',
         } satisfies Record<TelegramProblem, string>,
       }
     : {
@@ -90,13 +108,25 @@ export function telegramWords(language: string) {
         groups: 'Groups',
         channels: 'Channels',
         bots: 'Bots',
-        note: 'ReuzPlay only reads new incoming messages as they arrive and never sends anything.',
+        note: 'ReuzPlay only shows new incoming messages as they arrive and never sends anything.',
+        connection: 'Connection',
+        routes: {
+          systemProxy: 'Through your VPN app (the system proxy)',
+          web: 'Through Telegram’s web entrance, no VPN needed',
+          webUnnamed: 'Through Telegram’s web entrance, no VPN needed',
+          direct: 'Direct',
+        } satisfies Record<TelegramRoute, string>,
+        example: 'Example message',
+        exampleDetail: 'Shows it on the truck’s screen',
+        show: 'Show',
+        exampleName: 'Sonia',
+        exampleTexts: ['Hi! Are you nearly there? We’re waiting at the warehouse, unloading ends at six.', '😂😂'],
         problems: {
           wrongCode: 'That code is wrong.',
           wrongPassword: 'That password is wrong.',
           phone: 'Telegram didn’t accept that number (or asks you to wait).',
           signUp: 'That number has no Telegram account: sign up in the Telegram app first.',
-          network: 'Can’t reach Telegram.',
+          network: 'Can’t reach Telegram. ReuzPlay keeps trying.',
         } satisfies Record<TelegramProblem, string>,
       }
 }

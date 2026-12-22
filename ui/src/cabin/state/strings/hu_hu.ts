@@ -506,6 +506,7 @@ export const strings: Strings = {
     youtubeMusic: 'YouTube Music',
     safari: 'Safari',
     podcasts: 'Podcastok',
+    telegram: 'Telegram',
     calendar: 'Naptár',
     weather: 'Időjárás',
     settings: 'Beállítások',

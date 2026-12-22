@@ -10,6 +10,7 @@ import { Recovery } from './shell/Recovery'
 import { useCabin, useLive } from './state/store'
 import { budgetAnimationFrames } from './state/frameBudget'
 import { showTelegram } from './state/telegram'
+import { receiveTelegramApp } from './state/telegramApp'
 import './shell/shell.css'
 import './shell/liquidGlass.css'
 import './shell/apple.css'
@@ -18,7 +19,7 @@ import './shell/reuzplay.css'
 
 // Development builds expose the stores for console debugging and browser previews (`westplay.cabin`; `westplay.telegram({...})` shows a Telegram banner).
 if (import.meta.env.DEV) {
-  Object.assign(window, { westplay: { cabin: useCabin, live: useLive, telegram: showTelegram } })
+  Object.assign(window, { westplay: { cabin: useCabin, live: useLive, telegram: showTelegram, telegramApp: receiveTelegramApp } })
 }
 
 installDemo()

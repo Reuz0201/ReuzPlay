@@ -130,6 +130,24 @@ export function CheckGlyph() {
 }
 
 /** A sun, as iOS's brightness slider has at its ends: small (its rays short) at the dim end, large at the bright. */
+/** A volume slider's ends: quiet and loud. */
+export function VolumeGlyph({ loud = false }: { loud?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width={loud ? 34 : 28} height={loud ? 34 : 28} fill="currentColor" aria-hidden>
+      <path d="M4 9.2h3.1l4.4-3.7a.7.7 0 0 1 1.15.54v11.92a.7.7 0 0 1-1.15.54L7.1 14.8H4a1 1 0 0 1-1-1V10.2a1 1 0 0 1 1-1Z" />
+      {loud && (
+        <path
+          d="M15.6 9a4.2 4.2 0 0 1 0 6M18.2 6.6a7.6 7.6 0 0 1 0 10.8"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
+  )
+}
+
 export function SunGlyph({ large = false }: { large?: boolean }) {
   const size = large ? 34 : 24
   const [core, from, to] = large ? [5, 8.5, 11.5] : [4, 7, 8.5]

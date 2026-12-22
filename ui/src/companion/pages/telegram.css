@@ -1,12 +1,23 @@
 /* The Telegram sign-in's boxes (TelegramPanel.tsx), in the companion's lists. */
 .tg-field {
   display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  min-width: 0;
+}
+
+/* The page is narrow: the boxes and their button go under the row's title, all of them in view. */
+*:has(> .tg-field) {
+  flex-wrap: wrap;
 }
 
 .tg-input {
-  width: 210px;
+  flex: 1 1 120px;
+  min-width: 0;
+  width: 120px;
   height: 32px;
   padding: 0 12px;
   border: 0;
@@ -18,7 +29,8 @@
 }
 
 .tg-input.tg-short {
-  width: 110px;
+  flex-basis: 80px;
+  width: 80px;
 }
 
 .tg-input:focus-visible {

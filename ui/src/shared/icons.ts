@@ -17,6 +17,7 @@ export type AppIconRole =
   | 'youtube'
   | 'youtubeMusic'
   | 'safari'
+  | 'telegram'
 
 /** Each role's files' name. */
 const FILES: Record<AppIconRole, string> = {
@@ -30,6 +31,7 @@ const FILES: Record<AppIconRole, string> = {
   youtube: 'youtube',
   youtubeMusic: 'youtube-music',
   safari: 'safari',
+  telegram: 'telegram',
 }
 
 /** ReuzPlay's own icon for `role`, for a light or a dark screen. */
