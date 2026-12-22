@@ -119,6 +119,13 @@ pub const TRUCKS: &[Truck] = &[
         source: Source::Mod(&["setra", "531"]),
         layout: Some("ob-gps"),
     },
+    // ReuzPlay: a car, its wide screen a script of the mod's own.
+    Truck {
+        id: "bmw-m3-cs",
+        name: "BMW M3 CS (carbon901 & Deppelover)",
+        source: Source::Mod(&["bmw", "m3", "cs"]),
+        layout: Some("bmw-m3-cs"),
+    },
     // The Coaches DLC's buses whose real ones have CarPlay, WestPlay on their own screens (owner 2026-11-12).
     Truck {
         id: "scania-touring",

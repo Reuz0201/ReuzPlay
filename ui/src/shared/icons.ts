@@ -11,14 +11,11 @@ export type AppIconRole =
   | 'music'
   | 'spotify'
   | 'podcasts'
-  | 'messages'
-  | 'phone'
   | 'calendar'
   | 'settings'
   | 'weather'
   | 'youtube'
   | 'youtubeMusic'
-  | 'player'
   | 'safari'
 
 /** Each role's files' name. */
@@ -27,14 +24,11 @@ const FILES: Record<AppIconRole, string> = {
   music: 'music',
   spotify: 'spotify',
   podcasts: 'podcasts',
-  messages: 'messages',
-  phone: 'phone',
   calendar: 'calendar',
   settings: 'settings',
   weather: 'weather',
   youtube: 'youtube',
   youtubeMusic: 'youtube-music',
-  player: 'player',
   safari: 'safari',
 }
 

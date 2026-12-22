@@ -9,10 +9,7 @@ describe('the apps this release has', () => {
       'spotify',
       'youtube',
       'youtubeMusic',
-      'player',
       'safari',
-      'phone',
-      'messages',
       'calendar',
       'weather',
       'settings',
@@ -21,7 +18,8 @@ describe('the apps this release has', () => {
 
   it('opens none of the later ones from a saved screen or recent', () => {
     expect(isReleasedApp('podcasts')).toBe(false)
-    expect(isReleasedApp('phone')).toBe(true)
+    // Taken out of ReuzPlay: a screen or recent saved with one doesn't open it.
+    for (const gone of ['player', 'phone', 'messages']) expect(isReleasedApp(gone)).toBe(false)
     expect(isReleasedApp('calendar')).toBe(true)
     expect(isReleasedApp('nonsense')).toBe(false)
   })

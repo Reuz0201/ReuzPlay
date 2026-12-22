@@ -12,6 +12,7 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import {
   type Equalizer,
   FLAT,
+  type ConvoyPlayer,
   type HostMessage,
   type GameWeather,
   hasTruck,
@@ -37,7 +38,6 @@ import {
   receiveState as receiveSpotifyState,
 } from '../apps/spotify/spotify'
 import { receiveAnswer, receiveState, useYouTube } from '../apps/youtube/youtube'
-import { receiveFolder, receivePlayback as receivePlayerPlayback } from '../apps/player/player'
 import {
   receiveClosed as receiveSafariClosed,
   receiveDialog as receiveSafariDialog,
@@ -414,6 +414,8 @@ export interface LiveState {
   truckersmpGame: 'ets2' | 'ats' | null
   /** Under TruckersMP, the players around the player from its SDK, as the host last said (`null`: none). */
   nearby: Nearby | null
+  /** ReuzPlay: Convoy's other players, as the host last read them. */
+  convoy: ConvoyPlayer[]
   /** The music's spectrum as the host last said it (Settings › Equalizer's, `HostMessage` `spectrum`). */
   spectrum: readonly number[]
   /** The host draws the screen's cursor (`cursor` message): the page draws none of its own then. */
@@ -456,6 +458,7 @@ export const useLive = create<LiveState>()(() => ({
   truckersmp: false,
   truckersmpGame: null,
   nearby: null,
+  convoy: [],
   spectrum: [],
   cursorByHost: false,
   screenRegions: isInHost() ? [] : previewRegions(location.search),
@@ -687,6 +690,9 @@ function receiveHostMessage(now: () => number): (message: HostMessage) => void {
               : { server: message.server, local: message.local, players: message.players, at: now() },
         })
         break
+      case 'convoy':
+        useLive.setState({ convoy: message.players })
+        break
       case 'game':
         // The game closed: the screen goes off as with the truck's electrics (the kept apps go with it), and
         // the next game's first telemetry powers it on afresh.
@@ -726,12 +732,6 @@ function receiveHostMessage(now: () => number): (message: HostMessage) => void {
         break
       case 'appleMusicPlayback':
         receiveAppleMusicPlayback(message.playback)
-        break
-      case 'musicFolder':
-        receiveFolder(message.folder, message.songs)
-        break
-      case 'playerPlayback':
-        receivePlayerPlayback(message.playback)
         break
       case 'safariTab':
         receiveSafariTab(message.tab, message.state)

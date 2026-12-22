@@ -9,6 +9,7 @@ import type {
 import type { Appearance } from '../state/appearance'
 import type { MapData } from './mapData'
 import { NO_ENTRY_ICON, PLACE_ICON_PREFIX, PLACE_ICON_SIZE, SHADOW_ROOM } from './placeIcons'
+import { PLAYER_NAME_PREFIX } from './playerNames'
 import { pixelsPerMetre } from './projection'
 
 /**
@@ -235,12 +236,6 @@ export function routeColours(appearance: Appearance): { fill: Rgb; casing: Rgb }
 /** The raised buildings' colour (buildingMeshes.ts: in their real shapes). */
 export function buildingColour(appearance: Appearance): Rgb {
   return rgb(PALETTES[appearance].buildings)
-}
-
-/** The flat buildings' colour (the game's dark map areas, as the flat buildings close by: `surface-building`), for the
- * real shapes lying flat while 3D buildings are off (buildingMeshes.ts). */
-export function flatBuildingColour(appearance: Appearance): Rgb {
-  return rgb(PALETTES[appearance].areas[2])
 }
 
 export function raisedColours(
@@ -757,6 +752,28 @@ function playerLayers(): LayerSpecification[] {
   ]
 }
 
+/** ReuzPlay: the other players' names over their dots (playerNames.ts), over everything else on the map. Each shown
+ * whatever is under it: moved many times a second, they'd come and go if they gave way to one another. */
+function playerNameLayer(): LayerSpecification {
+  return {
+    id: 'player-names',
+    type: 'symbol',
+    source: PLAYERS_SOURCE,
+    minzoom: 11,
+    filter: ['!=', ['get', 'name'], ''],
+    layout: {
+      'icon-image': ['concat', PLAYER_NAME_PREFIX, ['get', 'name']],
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.7, 16, 1],
+      'icon-anchor': 'bottom',
+      'icon-offset': [0, -12],
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+      'icon-pitch-alignment': 'viewport',
+      'icon-rotation-alignment': 'viewport',
+    },
+  }
+}
+
 /** The routes offered, as Apple's: the others pale, the one picked in the route's blue over them. */
 function offeredLayers(palette: Palette): LayerSpecification[] {
   const width = (extra: number): ExpressionSpecification =>
@@ -966,6 +983,7 @@ export function mapStyle(appearance: Appearance, data: MapData | null, surfaces 
       noEntryLayer(),
       signLayer(),
       ...placeLayers(),
+      ...(data ? [playerNameLayer()] : []),
     ],
   }
 }

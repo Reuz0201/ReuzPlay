@@ -7,7 +7,6 @@ import { CalendarApp } from './calendar/CalendarApp'
 import { useLanguage, useText } from '../state/text'
 import { isCopied, noteOpened, openedBefore, saveCopy, savedCopy } from './launchCopies'
 import { MusicApp } from './music/MusicApp'
-import { PlayerApp } from './player/PlayerApp'
 import { SafariApp } from './safari/SafariApp'
 import { SettingsApp } from './settings/SettingsApp'
 import { SpotifyApp } from './spotify/SpotifyApp'
@@ -93,8 +92,6 @@ export function AppContent({ app }: { app: AppId }) {
       return <WeatherApp />
     case 'calendar':
       return <CalendarApp />
-    case 'player':
-      return <PlayerApp />
     case 'safari':
       return <SafariApp />
     default:
@@ -103,8 +100,7 @@ export function AppContent({ app }: { app: AppId }) {
 }
 
 /**
- * An app not built yet (Phone, Messages: owner 2026-11-03, "this app is not ready yet"): its icon, its name and
- * that it isn't ready. Deliberately plain.
+ * An app not built yet (Podcasts): its icon, its name and that it isn't ready. Deliberately plain.
  */
 function NotBuiltYet({ app }: { app: AppId }) {
   const text = useText()

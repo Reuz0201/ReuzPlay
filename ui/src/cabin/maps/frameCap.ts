@@ -16,9 +16,10 @@ export const LEAST_PACE = 70
  * was late for doesn't move it, nor frames whose timing wavers either way). */
 const MEASURED = 32
 
-/** The display frames from one the map is drawn on to the next, at a display frame of `frameMs`. */
-export function framesApart(frameMs: number): number {
-  return Math.max(1, Math.floor(1000 / frameMs / LEAST_PACE))
+/** The display frames from one the map is drawn on to the next, at a display frame of `frameMs`, drawn at least `pace`
+ * times a second (ReuzPlay: mapEffort.ts). */
+export function framesApart(frameMs: number, pace: number = LEAST_PACE): number {
+  return Math.max(1, Math.floor(1000 / frameMs / pace))
 }
 
 /** The display's frame length, ms, from the times between the last display frames (`gaps`, newest last); a 60th
@@ -33,8 +34,8 @@ export function displayFrameMs(gaps: readonly number[]): number {
 /** Whether the display frame at `now` is one the map is drawn on, the map last drawn at `last` (ms): when
  * [`framesApart`] frames have gone by since (half a frame early is in time: a frame's timing wavers). After a pause,
  * at once. */
-export function mapFrameDue(now: number, last: number, frameMs: number): boolean {
-  return now - last >= (framesApart(frameMs) - 0.5) * frameMs
+export function mapFrameDue(now: number, last: number, frameMs: number, pace: number = LEAST_PACE): boolean {
+  return now - last >= (framesApart(frameMs, pace) - 0.5) * frameMs
 }
 
 /** The display's frames as they come: their lengths, kept for [`displayFrameMs`]. */

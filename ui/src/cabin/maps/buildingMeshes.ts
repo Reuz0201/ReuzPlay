@@ -8,7 +8,6 @@ import {
   BUILDING_RISE_ZOOMS,
   ROUTE_LOWEST_LAYER,
   buildingColour,
-  flatBuildingColour,
 } from './style'
 
 /**
@@ -19,9 +18,9 @@ import {
  * four. Lit as MapLibre lights the raised outlines it draws (style.ts BUILDING_LIGHT), which stay for what's lifted off
  * the ground (a filling station's roof, left out while the truck is under it) and a structure set's hall.
  *
- * With 3D buildings off (the companion's Map page), the same shapes lie flat on the map, in the flat buildings' own
- * colour and unlit, as the map before 3D buildings had its buildings (owner 2026-11-04: "when 3d buildings are turned
- * off, i still want to see building shapes as flat"); the bridges' models are left out then, their roads drawn anyway.
+ * With 3D buildings off (the companion's Map page), none of them is loaded or drawn. (WestPlay laid the same shapes flat
+ * on the map then; ReuzPlay doesn't: every model's triangles were still drawn on every frame, for players who turn
+ * buildings off to spare the graphics card.)
  */
 
 export const MESH_LAYER = 'building-shapes'
@@ -95,17 +94,11 @@ const FRAGMENT_SHADER = `#version 300 es
 precision highp float;
 uniform vec3 u_colour;
 uniform vec3 u_light;
-uniform float u_flat;
 in vec3 v_place;
 in float v_gradient;
 out vec4 colour;
 const float STRENGTH = ${BUILDING_LIGHT_STRENGTH};
 void main() {
-  // Flat (3D buildings off): the shape alone, in its colour.
-  if (u_flat > 0.5) {
-    colour = vec4(u_colour, 1.0);
-    return;
-  }
   // The face's own way out (x east, y south, z up), as the map's outlines have theirs: lit as MapLibre lights them.
   vec3 normal = -normalize(cross(dFdx(v_place), dFdy(v_place)));
   float value = dot(u_colour, vec3(0.2126, 0.7152, 0.0722));
@@ -152,7 +145,8 @@ interface Model {
 
 export interface BuildingMeshes {
   /** Keeps the tiles round the view loaded, and their models. Called every frame; looks now and then. */
-  update(now: number): void
+  /** `followed`: called again every frame whether the map is drawn or not, so no look needs asking for. */
+  update(now: number, followed?: boolean): void
   setShown(shown: boolean): void
   /** What it has: for looking into it. */
   stats(): {
@@ -374,9 +368,10 @@ export function buildingMeshes(map: maplibregl.Map, address: string, appearance:
     ]
   }
 
-  function update(now: number) {
-    if (!known || map.getZoom() < BUILDING_RISE_ZOOMS[0]) return
+  function update(now: number, followed = false) {
+    if (!showing || !known || map.getZoom() < BUILDING_RISE_ZOOMS[0]) return
     if (now - looked < LOOK_EVERY_MS) {
+      if (followed) return
       again ??= setTimeout(() => {
         again = null
         map.triggerRepaint()
@@ -472,7 +467,7 @@ export function buildingMeshes(map: maplibregl.Map, address: string, appearance:
       }
       program = linked(gl, VERTEX_SHADER, FRAGMENT_SHADER)
       uniforms = Object.fromEntries(
-        ['u_matrix', 'u_rise', 'u_unit', 'u_top', 'u_bridge', 'u_colour', 'u_light', 'u_flat'].map((name) => [
+        ['u_matrix', 'u_rise', 'u_unit', 'u_top', 'u_bridge', 'u_colour', 'u_light'].map((name) => [
           name,
           gl.getUniformLocation(program!, name),
         ]),
@@ -483,21 +478,19 @@ export function buildingMeshes(map: maplibregl.Map, address: string, appearance:
     render(raw, args: CustomRenderMethodInput) {
       const gl = raw as WebGL2RenderingContext
       const zoom = map.getZoom()
-      if (zoom < BUILDING_RISE_ZOOMS[0] || !program || tiles.size === 0) return
+      if (zoom < BUILDING_RISE_ZOOMS[0] || !showing || !program || tiles.size === 0) return
       frame++
-      // 3D buildings off: flat.
-      const flat = !showing
-      const rise = flat
-        ? 0
-        : Math.min(Math.max((zoom - BUILDING_RISE_ZOOMS[0]) / (BUILDING_RISE_ZOOMS[1] - BUILDING_RISE_ZOOMS[0]), 0), 1)
+      const rise = Math.min(
+        Math.max((zoom - BUILDING_RISE_ZOOMS[0]) / (BUILDING_RISE_ZOOMS[1] - BUILDING_RISE_ZOOMS[0]), 0),
+        1,
+      )
       const main = args.defaultProjectionData.mainMatrix
       const [x0, y0, x1, y1] = viewTiles()
       const [mx, my] = middle()
       gl.useProgram(program)
       gl.uniform1f(uniforms.u_rise, rise)
-      gl.uniform3fv(uniforms.u_colour, flat ? flatBuildingColour(appearance()) : buildingColour(appearance()))
+      gl.uniform3fv(uniforms.u_colour, buildingColour(appearance()))
       gl.uniform3fv(uniforms.u_light, lightAt(map.getBearing()))
-      gl.uniform1f(uniforms.u_flat, flat ? 1 : 0)
       gl.disable(gl.CULL_FACE)
       gl.disable(gl.STENCIL_TEST)
       gl.disable(gl.BLEND)
@@ -531,7 +524,7 @@ export function buildingMeshes(map: maplibregl.Map, address: string, appearance:
           gl.drawElementsInstanced(gl.TRIANGLES, level.indices.length, type, 0, run.count)
           drawn += run.count
         }
-        if (tile.bridgeArray && !flat) {
+        if (tile.bridgeArray) {
           gl.bindVertexArray(tile.bridgeArray)
           gl.uniform1f(uniforms.u_bridge, 1)
           gl.drawArrays(gl.TRIANGLES, 0, tile.bridge.length / 3)
@@ -541,11 +534,16 @@ export function buildingMeshes(map: maplibregl.Map, address: string, appearance:
     },
   }
 
-  /** Raised (3D buildings on) or flat. */
+  /** 3D buildings on, or none of these models: neither drawn nor kept. */
   function setShown(shown: boolean) {
     if (shown === showing) return
     showing = shown
     looked = -Infinity
+    if (!shown) {
+      queue = []
+      for (const [key, tile] of [...tiles]) dropTile(key, tile)
+      for (const [id, model] of [...models]) dropModel(id, model)
+    }
     map.triggerRepaint()
   }
 

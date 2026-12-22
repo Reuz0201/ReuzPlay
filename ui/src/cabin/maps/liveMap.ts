@@ -25,9 +25,12 @@ import {
   zoomOffsetFor,
 } from './camera'
 import { buildingFilter, type Canopy, canopiesOver } from './buildings'
+import { convoyAt, withConvoy } from './convoy'
 import { labelLines, placeLabels } from './labels'
 import { NO_ENTRY_ICON, drawNoEntry, drawPlaceIcon, parsePlaceIcon } from './placeIcons'
 import { type BuildingMeshes, buildingMeshes } from './buildingMeshes'
+import { EFFORTS, mapEffort, paceFor } from './mapEffort'
+import { drawPlayerName, NAMES_SHOWN, parsePlayerName } from './playerNames'
 import { type RaisedRoads, raisedRoads } from './raisedRoads'
 import { cameraBounds, type MapData } from './mapData'
 import { loadView, type SavedView, saveView } from './mapView'
@@ -97,6 +100,8 @@ const LABEL_SIZE = 26
 const LABEL_SECOND_SIZE = 20
 const LABEL_HALO = 4
 const LABEL_GAP = 16
+/** How often which names fit is looked at while the map moves, ms. */
+const LABELS_EVERY_MS = 120
 /** How much the player's text size scales the map's names (state/textSize.ts). */
 const nameScale = () => textScale(useCabin.getState().textSize)
 /** How long the text size stays put before the map's names follow it, ms. */
@@ -104,12 +109,19 @@ const TEXT_SIZE_SETTLE_MS = 350
 /** Stops the map following the text size (the map's own, let go of when this module is replaced in
  * development: the store outlives it). */
 let stopTextSize: (() => void) | undefined
+
+/** ReuzPlay: Convoy's other players, followed from read to read (convoy.ts). */
+let convoy: ReturnType<typeof withConvoy> = new Map()
+useLive.subscribe((live, before) => {
+  if (live.convoy !== before.convoy) convoy = withConvoy(convoy, live.convoy, performance.now() / 1000)
+})
 /** Zoom levels per wheel notch (120 units). */
 const WHEEL_ZOOM = 0.5
 const MIN_ZOOM = 9
 const MAX_ZOOM = 19.5
-/** How far the truck moves along the route before the route's head is drawn again from it, metres. */
-const ROUTE_HEAD_STEP = 0.5
+/** How far the truck moves along the route before the route's head is drawn again from it, metres:
+ * under the puck still, at any zoom (ReuzPlay: half a metre had the line made anew on every frame at speed). */
+const ROUTE_HEAD_STEP = 2
 
 type Mode = 'follow' | 'browse' | 'return'
 
@@ -154,6 +166,10 @@ interface LiveMap {
   /** TruckersMP's other players: how many were last drawn, when, and when the part of the map shown was last
    * told the reader. */
   playersShown: number
+  /** They and their names as last drawn. */
+  playersDrawnAs: string
+  /** The names over them last drawn. */
+  namesShown: Set<string>
   playersDrawn: number
   viewTold: number
   /** Under TruckersMP, driving a route: the route ahead (its traffic shown on it), when it was last worked
@@ -185,6 +201,7 @@ interface LiveMap {
   northUp: boolean
   /** The view the place names were last placed for (`null`: place them again). */
   labelsPlacedFor: string | null
+  labelsPlacedAt: number
   /** The view as last kept (mapView.ts), and when it was last looked at. */
   kept: string
   keptAt: number
@@ -237,6 +254,11 @@ function collectSamples() {
   })
 }
 
+/** The map's canvas pixels to each of the page's at `effort`: never more than the page's own. */
+function ratioAt(effort: number): number {
+  return Math.min(EFFORTS[effort].ratio, window.devicePixelRatio || 1)
+}
+
 function create(data: MapData, appearance: Appearance): LiveMap {
   const element = document.createElement('div')
   element.className = 'road-map'
@@ -257,7 +279,9 @@ function create(data: MapData, appearance: Appearance): LiveMap {
     pitchWithRotate: false,
     attributionControl: false,
     fadeDuration: 0,
-    canvasContextAttributes: { antialias: true },
+    // ReuzPlay: no multisampling (the lines and fills smooth their own edges), and fewer pixels (mapEffort.ts).
+    canvasContextAttributes: { antialias: false },
+    pixelRatio: ratioAt(0),
   })
 
   // Added to the map when in range and clear of more important names (showLabels). Each says what
@@ -358,6 +382,9 @@ function create(data: MapData, appearance: Appearance): LiveMap {
     glide: null,
     northUp: false,
     labelsPlacedFor: null,
+    labelsPlacedAt: 0,
+    playersDrawnAs: '',
+    namesShown: new Set(),
     kept: '',
     keptAt: 0,
   }
@@ -367,6 +394,11 @@ function create(data: MapData, appearance: Appearance): LiveMap {
     const pixelRatio = window.devicePixelRatio || 1
     if (id === NO_ENTRY_ICON && !map.hasImage(id)) {
       map.addImage(id, drawNoEntry(pixelRatio), { pixelRatio })
+      return
+    }
+    const player = parsePlayerName(id)
+    if (player && !map.hasImage(id)) {
+      map.addImage(id, drawPlayerName(player, pixelRatio, fontFamily), { pixelRatio })
       return
     }
     const icon = parsePlaceIcon(id)
@@ -565,7 +597,9 @@ function syncGarages(target: LiveMap) {
 
 /** How often (ms) the part of the map shown is told TruckersMP's reader, and the other players drawn. */
 const VIEW_TOLD_EVERY = 500
-const PLAYERS_DRAWN_EVERY = 33
+const PLAYERS_DRAWN_EVERY = 50
+/** How many players' names are kept drawn before those no longer shown are let go. */
+const NAMES_KEPT = 150
 /** How far behind the feed's clock (s) the further trucks are drawn: between places it has given, never
  * guessing ahead (guessing ahead went back and forth: owner 2026-10-21). Read every 3 s (truckersmp.ts), each
  * truck's newest place is up to 3 s older than the read, and the feed lags a second or two: 5 s keeps one
@@ -596,30 +630,60 @@ function syncPlayers(target: LiveMap, now: number) {
   if (now - target.viewTold >= VIEW_TOLD_EVERY) {
     target.viewTold = now
     setMapView(hosts.length > 0 ? viewArea(target.map) : null)
+    forgetNames(target)
   }
-  const { tracks, clock } = useTruckersMp.getState()
+  const { tracks, names, clock } = useTruckersMp.getState()
   const around = useLive.getState().nearby?.players ?? []
   if (hosts.length === 0 || now - target.playersDrawn < PLAYERS_DRAWN_EVERY) return
   // None to draw, and none drawn: nothing to do.
-  if (tracks.size === 0 && around.length === 0 && target.playersShown === 0) return
+  if (tracks.size === 0 && around.length === 0 && convoy.size === 0 && target.playersShown === 0) return
   const source = target.map.getSource<GeoJSONSource>(PLAYERS_SOURCE)
   // The style still loading: next frame.
   if (!source) return
   target.playersDrawn = now
-  const point = (x: number, z: number) => ({
+  // To a tenth of a metre: a parked truck still creeps by millimetres, and each change draws the whole map again.
+  const tenth = (metres: number) => Math.round(metres * 10) / 10
+  const point = (x: number, z: number, name: string) => ({
     type: 'Feature' as const,
-    properties: {},
-    geometry: { type: 'Point' as const, coordinates: toLngLat(x, z) },
+    properties: { name },
+    geometry: { type: 'Point' as const, coordinates: toLngLat(tenth(x), tenth(z)) },
   })
   // Around the player, as the SDK has them; the feed's own place for them left out.
   const close = new Set(around.map(([id]) => id))
   const t = now / 1000 + (clock ?? 0) - PLAYERS_BEHIND
-  const features = [
-    ...around.map(([, x, z]) => point(x, z)),
-    ...[...tracks].filter(([id]) => !close.has(id)).map(([, samples]) => point(...trackAt(samples, t))),
+  const players = [
+    ...around.map(([id, x, z]) => ({ id, x, z })),
+    ...[...tracks]
+      .filter(([id]) => !close.has(id))
+      .map(([id, samples]) => {
+        const [x, z] = trackAt(samples, t)
+        return { id, x, z }
+      }),
   ]
+  // Convoy's have their own numbers, and names with them. (The two are never played at once.)
+  const inConvoy = convoyAt(convoy, now / 1000)
+  for (const { id, x, z } of inConvoy) players.push({ id, x, z })
+  const nameOf = new Map([...names, ...inConvoy.map(({ id, name }) => [id, name] as const)])
+  // Named: those nearest the middle of the map, so a full server's city stays readable (and cheap).
+  const middle = fromLngLat(target.map.getCenter().lng, target.map.getCenter().lat)
+  const away = ({ x, z }: { x: number; z: number }) => Math.hypot(x - middle[0], z - middle[1])
+  const nearest = players.length > NAMES_SHOWN ? [...players].sort((a, b) => away(a) - away(b)) : players
+  const named = new Set(nearest.slice(0, NAMES_SHOWN).map(({ id }) => id))
+  const features = players.map(({ id, x, z }) => point(x, z, named.has(id) ? (nameOf.get(id) ?? '') : ''))
+  target.namesShown = new Set(features.map(({ properties }) => properties.name))
+  // All of them standing where they were drawn: the map stays idle.
+  const drawn = features.map(({ properties, geometry }) => `${properties.name}@${geometry.coordinates}`).join()
+  if (drawn === target.playersDrawnAs) return
+  target.playersDrawnAs = drawn
   target.playersShown = features.length
   source.setData({ type: 'FeatureCollection', features })
+}
+
+/** Lets go of the drawn names of players no longer shown, once there are many. */
+function forgetNames({ map, namesShown }: LiveMap) {
+  const drawn = map.listImages().filter((id) => parsePlayerName(id) !== null)
+  if (drawn.length <= NAMES_KEPT) return
+  for (const id of drawn) if (!namesShown.has(parsePlayerName(id) ?? '')) map.removeImage(id)
 }
 
 /** How far ahead along the route driven (m, the world's own: about 20 minutes' drive) its traffic is shown. */
@@ -743,13 +807,22 @@ function place() {
   if (frame === null) {
     let lastFrame = performance.now()
     const display = displayClock()
+    const effort = mapEffort()
     frame = requestAnimationFrame(function step(now) {
       frame = requestAnimationFrame(step)
       // On every display frame, or evenly every few on a fast one (frameCap.ts): each frame drawn here redraws every
       // 3D building in view (a player's log, 2026-10-27: the cab page's share up to 4x in towns), and the host hands
       // the game a new one in each of its 60 a second only if they come evenly and more often than that.
       const frameMs = display.tick(now)
-      if (!mapFrameDue(now, lastFrame, frameMs)) return
+      // ReuzPlay: as often as the player's Frame Rate needs, and less while the graphics card can't keep up.
+      const effortNow = effort.tick(now)
+      if (!mapFrameDue(now, lastFrame, frameMs, paceFor(useCabin.getState().frameRate, effortNow))) return
+      const ratio = ratioAt(effortNow)
+      if (current.map.getPixelRatio() !== ratio) {
+        current.map.setPixelRatio(ratio)
+        // Drawn at once: a resized canvas is blank until it is.
+        current.map.redraw()
+      }
       const dt = Math.min(now - lastFrame, 100)
       lastFrame = now
       syncAppearance(current)
@@ -759,9 +832,9 @@ function place() {
       syncRoute(current, now)
       syncCanopies(current, now)
       current.raised?.update(now)
-      current.meshes?.update(now)
+      current.meshes?.update(now, true)
       updateCamera(current, now, dt)
-      showLabels(current)
+      showLabels(current, now)
       keepView(current, now)
     })
   }
@@ -927,14 +1000,17 @@ export function zoomLiveMap(direction: 1 | -1) {
  * to the horizon, where everything far away would pile up, and the game's distances between cities are
  * short), and of those, none overlapping a more important one.
  */
-function showLabels(target: LiveMap) {
+function showLabels(target: LiveMap, now: number) {
   const { map, labels } = target
+  // Which fit is looked at a few times a second: those shown move with the map by themselves.
+  if (target.labelsPlacedFor !== null && now - target.labelsPlacedAt < LABELS_EVERY_MS) return
   const centre = map.getCenter().toArray() as [number, number]
   const { clientWidth: width, clientHeight: height } = map.getContainer()
   // Only when the view has changed: placing them projects every name.
   const view = `${centre} ${map.getZoom()} ${map.getBearing()} ${map.getPitch()} ${width}x${height}`
   if (view === target.labelsPlacedFor) return
   target.labelsPlacedFor = view
+  target.labelsPlacedAt = now
   const range = labelRange(map.getZoom(), width)
   const boxes = labels.map((label) => {
     if (metresBetween(centre, label.at) > range) return null
@@ -981,6 +1057,8 @@ const CANOPIES_EVERY_MS = 400
  */
 function syncCanopies(target: LiveMap, now: number) {
   const { canopies, map } = target
+  // Only the raised buildings leave them out.
+  if (!useCabin.getState().mapBuildings) return
   if (now - canopies.at < CANOPIES_EVERY_MS || !map.getLayer(BUILDING_LAYER)) return
   canopies.at = now
   const truck = samples.at(-1)
@@ -1009,7 +1087,7 @@ function syncCanopies(target: LiveMap, now: number) {
 /**
  * Draws the game's GPS route (route.ts) as it changes, and the part ahead of the truck as it moves: the
  * rest of the route only when the truck reaches its next span, the head (to the end of the truck's span)
- * every half metre, so a parked truck leaves the map idle. Until the style has loaded, its sources aren't
+ * every couple of metres, so a parked truck leaves the map idle. Until the style has loaded, its sources aren't
  * there, and the next frame tries again.
  */
 function syncRoute(target: LiveMap, now: number) {

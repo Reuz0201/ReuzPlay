@@ -68,6 +68,18 @@ describe('findProfile', () => {
   })
 })
 
+describe("the BMW M3 CS's wide screen", () => {
+  it('is laid out in its own shape, its climate bar kept below', () => {
+    const profile = screenProfile('bmw-m3-cs', truck('bmw', 'vehicle.bmw.m3cs'))
+    expect(profile).toMatchObject({ name: 'BMW M3 CS', oemStrip: 'bmw-m3-cs' })
+    // Its glass is 34.2 x 12.65 cm.
+    expect(1280 / pageHeight('bmw-m3-cs')).toBeCloseTo(34.2 / 12.65, 2)
+    // The top left its glass hides (5.3% of the page's height) is all in the margin above the sidebar.
+    const margin = ((profile.safeTop ?? 0) + (profile.edge ?? 16)) * profile.scale
+    expect(margin).toBeGreaterThan(0.053 * pageHeight('bmw-m3-cs'))
+  })
+})
+
 describe('isScreenLayoutId', () => {
   it('accepts the layouts the plugin reports and nothing else', () => {
     expect(isScreenLayoutId('scania-2025')).toBe(true)

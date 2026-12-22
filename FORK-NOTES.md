@@ -114,6 +114,21 @@ functions alone) and `cargo check` of the setup crate for Windows. The test
 `puts_the_frames_rows_on_the_screen_and_the_textures_extra_rows_below_it` fails with or without this change: it
 expects `FRAME_HEIGHT` 720, now 1080 (`FRAME_SCALE` 3/2).
 
+## The BMW M3 CS's wide screen (2026-12-22)
+
+Layout `bmw-m3-cs` (index 12, after `tablet-2`): `ui/dashboard/m3cs_gps.sii` of the BMW M3 CS (G80) mod v1.1 by carbon901
+& Deppelover. That mod has a place for WestPlay of its own (its `westplay.dds`, 1280 x 724, in the middle of the screen
+between black bars), which ReuzPlay doesn't recognise: its textures are 1920 wide (`FRAME_SCALE`). ReuzPlay draws on
+the whole screen instead.
+
+- `game_mod.rs`, `ModScreens`: the script is read from the player's installed copy of the mod and patched on their PC;
+  no mod, or a script that can't be patched: the layout is left out and the rest is made. The app makes ReuzPlay's mod
+  again when that mod is installed, updated or taken out (`mod_screens_current`). The mod's licence forbids sharing its
+  files, so a `westplay.scs` made with it installed must not be shared, nor its script put in this repository.
+- The glass (its model's `gps.tobj` piece): 34.2 x 12.65 cm along its curve, so the page is 1280 x 474. It sits a little
+  turned to its picture, hiding up to 5.3% at the top left and 5.6% at the bottom right: `ScreenProfile.safeTop`
+  (`--safe-top`) keeps the sidebar and the screens clear at the top; the bottom's is in the climate bar.
+
 ## Telegram notifications
 
 `crates/telegram` (`westplay-telegram`): a Telegram client of the player's own, in Rust (`grammers`, no C++ to build).

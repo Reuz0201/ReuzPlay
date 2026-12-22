@@ -104,6 +104,8 @@ pub fn page_height(index: usize) -> u32 {
         Some("ob-gps") => 744,
         Some("scania-touring") => 730,
         Some("man-lions-24") => 784,
+        // ReuzPlay: the BMW M3 CS's wide screen, 34.2 x 12.7 cm along its curve (its model's `gps.tobj` piece): 2.70:1.
+        Some("bmw-m3-cs") => 474,
         _ => SCREEN_HEIGHT,
     }
 }
@@ -1146,6 +1148,8 @@ mod tests {
         // The Coaches DLC's: 1280 x 730 is 1.753:1 (the Scania Touring's 1.754), 784 1.633 (the MAN Lion's Coach's).
         assert_eq!(page_height(index("scania-touring")), 730);
         assert_eq!(page_height(index("man-lions-24")), 784);
+        // The BMW M3 CS's wide one: 2.700:1.
+        assert_eq!(page_height(index("bmw-m3-cs")), 474);
         assert_eq!(page_height(index("daf-2021")), SCREEN_HEIGHT);
         assert_eq!(page_height(index("renault-t-2024")), SCREEN_HEIGHT);
         assert_eq!(page_height(screen_layouts().len()), SCREEN_HEIGHT);
@@ -1318,10 +1322,11 @@ mod tests {
     }
 
     #[test]
-    fn the_standing_tablet_comes_last_and_is_told_as_the_tablet() {
+    fn the_standing_tablet_keeps_its_place_and_is_told_as_the_tablet() {
         let standing = screen_layouts().iter().position(|layout| layout.id == TABLET_2).unwrap();
-        // Last: every other layout's texture keeps its height.
-        assert_eq!(standing, screen_layouts().len() - 1);
+        // After WestPlay's own, ReuzPlay's later layouts after it: every layout's texture keeps its height.
+        assert_eq!(standing, 11);
+        assert_eq!(screen_layouts()[12].id, "bmw-m3-cs");
         assert!(screen_layouts()[standing].gps_scripts.is_empty());
         assert_eq!((tablet_of(tablet_layout()), tablet_of(standing)), (Some(0), Some(1)));
         assert_eq!(tablet_of(0), None);

@@ -53,6 +53,11 @@ impl SetupStore {
 }
 
 impl Inner {
+    /// The plugin in `game` against this build's (`None`: this build has none, or one of them can't be read).
+    fn plugin_in(&self, game: &Game) -> Option<plugin::State> {
+        plugin::state(game, self.plugin.as_deref()?).ok()
+    }
+
     fn record(&self) -> Record {
         self.record.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
@@ -132,8 +137,8 @@ pub struct SetupState {
     /// Every game WestPlay is set up in (still there).
     games: Vec<GameInfo>,
     /// WestPlay was updated since it put its plugin and mod into a game set up: the companion puts the new ones
-    /// in (`install_into_game`) once the games are closed. Never in a development build (its plugin is the
-    /// development loop's to install).
+    /// in (`install_into_game`) once the games are closed. ReuzPlay: also when the plugin there isn't this build's
+    /// ([`is_outdated`]): the same version built again, start.bat's development build too.
     updated: bool,
     /// Those games ([`Self::updated`]), each to put the new plugin and mod into.
     outdated: Vec<GameInfo>,
@@ -156,7 +161,7 @@ pub async fn setup_state(store: State<'_, SetupStore>) -> Result<SetupState, Str
         let game = record.game(Kind::Ets2).or_else(|| games.first().cloned());
         let outdated: Vec<GameInfo> = games
             .iter()
-            .filter(|game| record.finished && is_update(record.version_of(game)))
+            .filter(|game| record.finished && is_outdated(record.version_of(game), inner.plugin_in(game)))
             .map(GameInfo::from)
             .collect();
         Ok(SetupState {
@@ -295,7 +300,8 @@ pub async fn check_game(dir: PathBuf, store: State<'_, SetupStore>) -> Result<Ga
             })
             .collect();
         let files = GameFiles::install(&game.dir).map_err(|e| e.to_string())?;
-        let (patched, mod_problem) = match game_mod::build(&files, &[], &cab_mark::Marks::default()) {
+        let mod_screens = game_mod::ModScreens::read(&installed_mod_files(&game));
+        let (patched, mod_problem) = match game_mod::build(&files, &[], &mod_screens, &cab_mark::Marks::default()) {
             Ok((_, built)) => (built.patched, None),
             Err(problem) => (Vec::new(), Some(problem.to_string())),
         };
@@ -353,7 +359,8 @@ fn build_mod(game: &Game) -> Result<(Vec<u8>, game_mod::Built, Vec<u64>), String
     log!("setup: the mod: the trucks' dashboard scripts ({} of the mods' trucks' slots)", mod_trucks.len());
     let marks = cab_mark::for_tablet(&files, &mods, &mod_trucks, &profiles_mods(game));
     log!("setup: the mod: made");
-    let (bytes, built) = game_mod::build(&files, &mod_trucks, &marks).map_err(|e| e.to_string())?;
+    let mod_screens = game_mod::ModScreens::read(&mods);
+    let (bytes, built) = game_mod::build(&files, &mod_trucks, &mod_screens, &marks).map_err(|e| e.to_string())?;
     log!("setup: the mod: made, {} bytes", bytes.len());
     Ok((bytes, built, apart))
 }
@@ -469,13 +476,19 @@ fn look_at_game_mods(game: &Game, looked: &mut HashMap<PathBuf, ModsStamp>) {
     // The game's own screens as it has them now (a DLC installed since, as the Coaches DLC's coaches, or a script a
     // game update changed).
     let game_screens_current = game_mod::game_screens_current(&files, &ours);
+    // ReuzPlay: the installed mods' own screens (the BMW M3 CS's), as those mods have them now.
+    let mod_screens = game_mod::ModScreens::read(&mods);
+    let mod_screens_current = game_mod::mod_screens_current(&mod_screens, &ours);
     let marks = cab_mark::for_tablet(&files, &mods, &mod_trucks, &profiles_mods(game));
     let marks_current = cab_mark::current(&marks, &ours);
-    if wanted != present || !game_screens_current || !marks_current {
+    if wanted != present || !game_screens_current || !mod_screens_current || !marks_current {
         if !game_screens_current {
             log!("setup: the game's screens in WestPlay's mod aren't as the game has them (a DLC since, an update)");
         }
-        let made = game_mod::build(&files, &mod_trucks, &marks).map_err(|error| error.to_string());
+        if !mod_screens_current {
+            log!("setup: an installed mod's screen isn't in WestPlay's mod as that mod has it (installed, updated, out)");
+        }
+        let made = game_mod::build(&files, &mod_trucks, &mod_screens, &marks).map_err(|error| error.to_string());
         let made = made.and_then(|(bytes, built)| {
             let dir = ours.parent().ok_or("no folder")?;
             game_mod::install(&bytes, dir, game.kind).map_err(|error| error.to_string())?;
@@ -610,6 +623,13 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// (`installed_by`; none: one from before versions were kept). Never in a development build.
 fn is_update(installed_by: Option<&str>) -> bool {
     !cfg!(debug_assertions) && installed_by != Some(VERSION)
+}
+
+/// ReuzPlay: whether a game set up needs this build's plugin and mod: after an update, or with another plugin in it than
+/// this build's. The version alone missed a build of the same version: its new screens (the BMW M3 CS's) weren't in the
+/// game's old plugin, which then drew nothing on them (2026-12-22). A plugin taken out isn't put back.
+fn is_outdated(installed_by: Option<&str>, plugin: Option<plugin::State>) -> bool {
+    is_update(installed_by) || plugin == Some(plugin::State::Different)
 }
 
 /// The onboarding was gone through to its end.
@@ -837,6 +857,14 @@ fn encoded_command(script: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_game_with_another_builds_plugin_is_outdated_whatever_its_version() {
+        assert!(is_outdated(Some(VERSION), Some(plugin::State::Different)));
+        for same in [Some(plugin::State::Current), Some(plugin::State::Missing), None] {
+            assert!(!is_outdated(Some(VERSION), same));
+        }
+    }
 
     #[test]
     fn hands_powershell_its_script_encoded_as_it_takes_it() {

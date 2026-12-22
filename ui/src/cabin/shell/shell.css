@@ -277,6 +277,8 @@ body,
 .carplay-content {
   position: absolute;
   inset: 0;
+  /* What the screen's glass hides at the top (screen.ts `safeTop`). */
+  top: var(--safe-top, 0px);
   zoom: var(--ui-scale, 1);
   /* Its height decides a short screen's compact sidebar and keyboard (sidebar below, keyboard.css). */
   container: carplay / size;
@@ -293,6 +295,8 @@ body,
   --corner: transparent calc(var(--screen-radius) - 1px), #000 var(--screen-radius);
   position: absolute;
   inset: 0;
+  /* The CarPlay area's corners, its hidden top included. */
+  top: calc(-1 * var(--safe-top, 0px));
   z-index: 35;
   pointer-events: none;
   background:

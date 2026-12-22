@@ -484,21 +484,12 @@ export interface Strings {
   }
   /** Apps. */
   apps: Record<AppId, string>
-  /** An app not ready yet (Phone, Messages): what its window says. */
+  /** An app not ready yet (Podcasts): what its window says. */
   notBuiltYet: string
   /** ReuzPlay: Settings › Screens (the tablets' own apps). Optional: a language without them says them in English. */
   screens?: ScreensStrings
   /** The Calendar app's day without events (Apple's words). */
   noEvents: string
-  /** Player's words: the game's music folder without songs, and what to do. */
-  player: {
-    noSongs: string
-    addSongs: string
-    /** Now Playing's volume bar, and its speaker button (Apple Music's words). */
-    volume: string
-    mute: string
-    unmute: string
-  }
   /** Safari's words, as an iPad's Safari says them (iPadOS 26), in the cab's language. */
   safari: {
     /** The address field, empty. */

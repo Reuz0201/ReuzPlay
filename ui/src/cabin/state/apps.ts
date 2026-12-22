@@ -7,11 +7,8 @@ export const APP_IDS = [
   'spotify',
   'youtube',
   'youtubeMusic',
-  'player',
   'safari',
   'podcasts',
-  'phone',
-  'messages',
   'calendar',
   'weather',
   'settings',
@@ -31,11 +28,8 @@ export const APPS: Record<AppId, AppDefinition> = {
   spotify: { id: 'spotify', icon: 'spotify' },
   youtube: { id: 'youtube', icon: 'youtube' },
   youtubeMusic: { id: 'youtubeMusic', icon: 'youtubeMusic' },
-  player: { id: 'player', icon: 'player' },
   safari: { id: 'safari', icon: 'safari' },
   podcasts: { id: 'podcasts', icon: 'podcasts' },
-  phone: { id: 'phone', icon: 'phone' },
-  messages: { id: 'messages', icon: 'messages' },
   calendar: { id: 'calendar', icon: 'calendar' },
   weather: { id: 'weather', icon: 'weather' },
   settings: { id: 'settings', icon: 'settings' },
@@ -46,8 +40,7 @@ export function isAppId(value: unknown): value is AppId {
 }
 
 /** Not in this release: Podcasts. Its id stays (its icon, players' icon sets), but it's not on Home, and a saved
- * screen or recent can't open it. (Phone and Messages are on Home, their windows saying they aren't ready yet:
- * owner 2026-11-03.) */
+ * screen or recent can't open it. */
 const NEXT_RELEASE: ReadonlySet<AppId> = new Set<AppId>(['podcasts'])
 
 /** The apps this release has, in Home grid order. */

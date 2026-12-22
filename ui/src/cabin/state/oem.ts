@@ -6,7 +6,7 @@ import { pageRows, type ScreenLayoutId } from './screen'
  * ReuzPlay never draws them: it leaves the strip's area transparent, and the game's own screen shows
  * through there, so the strip is the truck's real one (Shell.tsx).
  */
-export type OemStripId = 'daf-2021' | 'scania-2025'
+export type OemStripId = 'daf-2021' | 'scania-2025' | 'bmw-m3-cs'
 
 /** How much of the screen's left and bottom edge a strip takes (on the 1280x720 canvas). */
 export interface OemStripInsets {
@@ -26,6 +26,8 @@ export const OEM_STRIPS: Record<OemStripId, OemStrip> = {
   'daf-2021': { name: 'DAF 2021', insets: { left: 0, bottom: 106 } },
   // ui/dashboard/scania_2025_gps.sii (1440x810): the map starts 108 from the left and 90 from the bottom.
   'scania-2025': { name: 'Scania Smart Dash', insets: { left: 96, bottom: 80 } },
+  // The BMW M3 CS mod's ui/dashboard/m3cs_gps.sii (2880x1080): the map starts 155 from the bottom, above the climate bar.
+  'bmw-m3-cs': { name: 'BMW M3 CS', insets: { left: 0, bottom: 103 } },
 }
 
 export const NO_INSETS: OemStripInsets = { left: 0, bottom: 0 }

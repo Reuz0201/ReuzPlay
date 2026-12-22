@@ -34,14 +34,11 @@ const ROLES: AppIconRole[] = [
   'music',
   'spotify',
   'podcasts',
-  'messages',
-  'phone',
   'calendar',
   'settings',
   'weather',
   'youtube',
   'youtubeMusic',
-  'player',
   'safari',
 ]
 

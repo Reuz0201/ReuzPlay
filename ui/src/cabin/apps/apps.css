@@ -1,6 +1,8 @@
 /* An app's window: the whole CarPlay area, opaque (the sidebar floats over it). */
 .screen.app-window {
   background: var(--app-background);
+  /* On under the top its glass hides (shell.css `--safe-top`). */
+  box-shadow: 0 calc(-1 * var(--safe-top, 0px)) 0 var(--app-background);
 }
 
 /* The app's content fills the space right of the sidebar. */

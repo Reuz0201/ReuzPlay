@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { useLive } from '../state/store'
+import { shownName } from './playerNames'
 import {
   type Area,
   areaQuery,
@@ -24,8 +25,8 @@ export type { Area, OtherPlayer } from './truckersmpFeed'
  * owner 2026-10-21). Read from the feed TruckersMP's own live map (map.truckersmp.com) reads: the tracked
  * players in a part of a server's map, with their position in the game's coordinates (the feed's `X` is the
  * game's x, its `Y` the game's z), heading (the game's heading in radians) and their number on the server.
- * Names and the rest are dropped as they're read: only where each truck is, where it's heading and how it
- * moves are kept, and its number, to measure that and to leave the player's own truck out.
+ * Kept of each: where it is, where it's heading and how it moves, its number, to measure that and to leave the
+ * player's own truck out, and (ReuzPlay) its player's name, shown over it on the map; the rest is dropped as it's read.
  *
  * Only what ReuzPlay shows is read (owner 2026-10-21): every second, the part of the map a screen shows
  * (the map says which: [`setMapView`]) and the player's own surroundings; while a route is offered, its
@@ -74,6 +75,8 @@ interface TruckersMpState {
   /** Each other truck in the part shown: its last places (the map draws it a few seconds behind, between
    * them: smooth, owner 2026-10-21); and how far the feed's clock is from the page's (s; `null`: not known). */
   tracks: Map<number, Sample[]>
+  /** The players' names, by their number, as last read. */
+  names: Map<number, string>
   clock: number | null
   /** The other players along a route offered (its corridor), as last read. */
   along: OtherPlayer[]
@@ -91,6 +94,7 @@ export const useTruckersMp = create<TruckersMpState>(() => ({
   self: null,
   newest: 0,
   tracks: new Map(),
+  names: new Map(),
   clock: null,
   along: [],
   aheadAlong: [],
@@ -172,7 +176,7 @@ export function followTruckersMp(): () => void {
   }
   const stop = () => {
     run++
-    useTruckersMp.setState({ server: null, self: null, tracks: new Map(), along: [], aheadAlong: [] })
+    useTruckersMp.setState({ server: null, self: null, tracks: new Map(), names: new Map(), along: [], aheadAlong: [] })
   }
   if (useLive.getState().truckersmp) start()
   const unsubscribe = useLive.subscribe((live, before) => {
@@ -215,7 +219,7 @@ async function loop(going: () => boolean) {
     try {
       // Another server than the one named: looked for again.
       if (sdk && server !== null && named && named.id !== sdk.server) {
-        useTruckersMp.setState({ server: null, self: null, tracks: new Map(), along: [], aheadAlong: [] })
+        useTruckersMp.setState({ server: null, self: null, tracks: new Map(), names: new Map(), along: [], aheadAlong: [] })
         continue
       }
       if (server === null) {
@@ -270,7 +274,7 @@ async function loop(going: () => boolean) {
           before.clear()
           beforeAlong.clear()
           beforeAhead.clear()
-          useTruckersMp.setState({ server: null, self: null, tracks: new Map(), along: [], aheadAlong: [] })
+          useTruckersMp.setState({ server: null, self: null, tracks: new Map(), names: new Map(), along: [], aheadAlong: [] })
           continue
         }
         const known = useTruckersMp.getState()
@@ -279,6 +283,7 @@ async function loop(going: () => boolean) {
         useTruckersMp.setState({
           newest,
           tracks: withRead(known.tracks, shown, me),
+          names: new Map(shown.map(({ id, name }) => [id, shownName(name ?? '')])),
           clock: shown.length ? feedClock(known.clock, newest - readAt / 1000) : known.clock,
         })
         lastRead = performance.now()

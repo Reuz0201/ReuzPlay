@@ -101,6 +101,8 @@ export interface FeedPlayer {
   z: number
   heading: number
   time: number
+  /** The player's name, for the map (left out: none given). */
+  name?: string
 }
 
 /** How near (m) a feed truck must be to the player's to be theirs (the feed lags the game by a few seconds). */
@@ -114,7 +116,7 @@ export function readFeed(answer: unknown): FeedPlayer[] {
   if (!Array.isArray(data)) return []
   const players: FeedPlayer[] = []
   for (const entry of data) {
-    const { X, Y, Heading, PlayerId, Time } = (entry ?? {}) as Record<string, unknown>
+    const { X, Y, Heading, PlayerId, Time, Name } = (entry ?? {}) as Record<string, unknown>
     if ([X, Y, Heading, PlayerId, Time].every((value) => typeof value === 'number' && Number.isFinite(value))) {
       players.push({
         id: PlayerId as number,
@@ -122,6 +124,7 @@ export function readFeed(answer: unknown): FeedPlayer[] {
         z: Y as number,
         heading: Heading as number,
         time: Time as number,
+        ...(typeof Name === 'string' && Name ? { name: Name } : {}),
       })
     }
   }

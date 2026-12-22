@@ -48,6 +48,7 @@ export function Shell({ children, overlay, entering = false }: ShellProps) {
     '--oem-left': `${insets.left}px`,
     '--oem-bottom': `${insets.bottom}px`,
     '--ui-scale': profile.scale,
+    '--safe-top': px(profile.safeTop),
     '--sidebar-icon-scale': profile.sidebarIcons ?? 1,
     '--sidebar-button-scale': profile.sidebarButtons ?? SIDEBAR_BUTTONS,
     // None: the stylesheet's own.

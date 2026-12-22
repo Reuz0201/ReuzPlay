@@ -104,6 +104,9 @@ export interface TelegramNotice {
   at: number
 }
 
+/** ReuzPlay: one of Convoy's other players: their number in the session, world x and z (m), and their name. */
+export type ConvoyPlayer = [id: number, x: number, z: number, name: string]
+
 export type HostMessage =
   | { type: 'telegram'; notice: TelegramNotice }
   | { type: 'telemetry'; data: Telemetry }
@@ -223,6 +226,8 @@ export type HostMessage =
    * player's own number on it, and each other player's number, world x and z (m) and heading (turns); `null`s
    * and none when there are none to tell. */
   | { type: 'nearby'; server: number | null; local: number | null; players: [number, number, number, number][] }
+  /** ReuzPlay: the other players of the game's own multiplayer (Convoy); none, there are none any more. */
+  | { type: 'convoy'; players: ConvoyPlayer[] }
   /** Whether YouTube is signed in, and the picture to show for the player: nothing else of the account. */
   | { type: 'youtubeAccount'; signedIn: boolean; avatar: string | null }
   /** Whether Google's sign-in window is open on the PC's desktop. */
@@ -251,10 +256,6 @@ export type HostMessage =
   | ({ type: 'appleMusicAnswer'; id: number; failed?: boolean } & Partial<AppleMusicAnswers>)
   /** What Apple Music plays; `null`: nothing. */
   | { type: 'appleMusicPlayback'; playback: AppleMusicPlayback | null }
-  /** The game's music folder (Player): where it is (`null`: the game's folder isn't known) and its songs. */
-  | { type: 'musicFolder'; folder: string | null; songs: PlayerSong[] }
-  /** What Player plays; `null`: nothing. */
-  | { type: 'playerPlayback'; playback: PlayerPlayback | null }
   /** YouTube Music's web player: whether it's signed in and playing (`null`: not running), whether its sign-in
    * window is open on the PC, and the account's picture (Google's). YouTube's sign-in: they share it. */
   | {
@@ -380,8 +381,6 @@ export type PageMessage =
   | { type: 'appleMusic'; command: AppleMusicCommand }
   /** A command for YouTube Music's web player (`westplay_host::youtube_music::Command`). */
   | { type: 'youtubeMusic'; command: YouTubeMusicCommand }
-  /** A command for Player's own player (`westplay_host::music_folder::Command`). */
-  | { type: 'player'; command: PlayerCommand }
   /** What the Safari app asks of its pages (`westplay_host::safari::Command`). */
   | { type: 'safari'; command: SafariCommand }
 
@@ -465,47 +464,6 @@ export type SafariCommand =
   | { action: 'picture'; tab: number }
   /** The websites' data from `since` on (ms since 1970; 0: all of it). */
   | { action: 'forgetWebsites'; since?: number }
-
-/** A song of the game's music folder (`westplay_host::music_folder::Song`): its file's name, and what its tags
- * say (none on a file without them): title, artist, length (seconds; 0: not known), cover (a file at
- * `https://westplay.music-covers/`). */
-export interface PlayerSong {
-  file: string
-  title?: string
-  artist?: string
-  seconds: number
-  cover?: string
-}
-
-export type PlayerRepeat = 'off' | 'all' | 'one'
-
-/** What Player plays (`westplay_host::music_folder::Playback`): the song (its file), playing or not (loading:
- * asked to, its sound not come yet), where and how long (seconds), the options, the volume (0 to 1), and where
- * it is in the songs playing. */
-export interface PlayerPlayback {
-  file: string
-  playing: boolean
-  loading: boolean
-  position: number
-  duration: number
-  shuffle: boolean
-  repeat: PlayerRepeat
-  volume: number | null
-  index: number
-  count: number
-}
-
-/** What Player asks of its player: the folder's songs (by file name, in its order) from the one at `index`
- * (shuffled: from any when there's no index), or play on (`play` alone); its controls. */
-export type PlayerCommand =
-  | { action: 'play'; files?: string[]; index?: number; shuffle?: boolean }
-  | { action: 'pause' }
-  | { action: 'next' }
-  | { action: 'previous' }
-  | { action: 'seek'; seconds: number }
-  | { action: 'volume'; percent: number }
-  | { action: 'shuffle'; on: boolean }
-  | { action: 'repeat'; mode: PlayerRepeat }
 
 /** What the Spotify app asks of Spotify's web player (`westplay_host::spotify::Command`), run hidden by the
  * host: its sign-in, a question (answered with `spotifyAnswer` and the same `id`), and the player's controls

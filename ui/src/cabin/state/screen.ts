@@ -21,6 +21,8 @@ export const SCREEN_LAYOUT_IDS = [
   // ReuzPlay: the tablet standing on the dashboard, its texture its own (Settings › Screens); the plugin says it as
   // 'tablet', so the page never hears it.
   'tablet-2',
+  // ReuzPlay: the BMW M3 CS mod's wide centre screen.
+  'bmw-m3-cs',
 ] as const
 
 export type ScreenLayoutId = (typeof SCREEN_LAYOUT_IDS)[number]
@@ -55,6 +57,7 @@ const PAGE_HEIGHTS: Partial<Record<ScreenLayoutId, number>> = {
   'ob-gps': 744,
   'scania-touring': 730,
   'man-lions-24': 784,
+  'bmw-m3-cs': 474,
 }
 
 /** Frame pixels (SCREEN_WIDTH x SCREEN_HEIGHT, as a screen's script and the truck's strip are measured) as the
@@ -102,6 +105,11 @@ export interface ScreenProfile {
    * screen's, owner 2026-11-03).
    */
   edge?: number
+  /**
+   * The top of the screen its glass hides (page units): the wallpaper runs under it, the sidebar and the screens start
+   * below it (0 when not set).
+   */
+  safeTop?: number
 }
 
 /** The ReuzPlay button's size, and its margin from the CarPlay area's corner (shell.css --edge). */
@@ -221,6 +229,24 @@ const PROFILES: readonly ProfileEntry[] = [
   // (owner 2026-11-12, 13). At 1.2, chosen by eye in the cab preview: three columns of apps. Two sidebar apps (owner
   // 2026-11-13, after seeing three).
   { layout: 'man-lions-24', profile: { name: "MAN Lion's Coach (2024)", oemStrip: null, scale: 1.2, recents: 2 } },
+  // ReuzPlay: the BMW M3 CS mod's wide screen, 34.2 x 12.7 cm, its climate bar kept below. At the DAF's real size it'd
+  // be 0.65, but the page has fewer pixels to the centimetre here: a little larger, to stay readable.
+  {
+    layout: 'bmw-m3-cs',
+    profile: {
+      name: 'BMW M3 CS',
+      oemStrip: 'bmw-m3-cs',
+      scale: 0.72,
+      // Short above the climate bar: two apps and smaller buttons, clear of each other.
+      recents: 2,
+      sidebarButtons: 1.3,
+      sidebarGaps: { homeBottom: 44 },
+      // Its glass sits a little turned to its picture: it hides 5.3% of the height at the top left, none at the right.
+      safeTop: 20,
+      // On the left edge between the car's own search field and its map buttons.
+      returnButton: { x: 56, y: 280 },
+    },
+  },
 ]
 
 /** The sidebar's buttons on every screen: the tablet's twice their first size (owner 2026-11-11: smaller than a finger

@@ -19,7 +19,7 @@ import {
 } from './truckersmpFeed'
 
 describe('readFeed', () => {
-  it("keeps only each truck's position, heading, number and time: no names", () => {
+  it("keeps only each truck's position, heading, number, time and name", () => {
     const answer = {
       Success: true,
       Data: [
@@ -37,7 +37,7 @@ describe('readFeed', () => {
         { Name: 'broken', X: 'x', Y: 1, Heading: 0, PlayerId: 1, Time: 100 },
       ],
     }
-    expect(readFeed(answer)).toEqual([{ id: 113, x: -6175, z: 2139, heading: 1.17, time: 100 }])
+    expect(readFeed(answer)).toEqual([{ id: 113, x: -6175, z: 2139, heading: 1.17, time: 100, name: 'someone' }])
   })
 
   it('reads anything else as no trucks', () => {

@@ -10,6 +10,7 @@ pub mod browser;
 mod brightness;
 mod camera;
 mod capture;
+mod convoy;
 mod cursor;
 pub mod customize;
 pub mod fitted;
@@ -20,7 +21,6 @@ mod handover;
 mod lyrics;
 mod map_process;
 pub mod maps;
-mod music_folder;
 mod performance;
 mod planner;
 mod play_log;
@@ -54,6 +54,7 @@ use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, TranslateMessage};
 
 use capture::Capture;
+use convoy::{ConvoyPlayer, ConvoyWatch};
 use gpu::{Gpu, SharedFrame};
 use player::{PartSpeakers, Player, PlayerWatch};
 use pointer::Pointer;
@@ -297,18 +298,10 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     let customize_dir = config.data_dir.join(customize::FOLDER);
     let _ = std::fs::create_dir_all(&customize_dir);
     webview.map_folder_to_any_page("westplay.customize", &customize_dir)?;
-    // Player: the game's music folder, listed off this thread (music_folder.rs); its songs' covers for the page.
-    let music_covers = config.data_dir.join("music-covers");
-    let _ = std::fs::create_dir_all(&music_covers);
-    webview.map_folder_to_any_page(music_folder::COVERS_HOST, &music_covers)?;
-    let music_watch = music_folder::FolderWatch::start(music_covers);
     // Safari: its tabs' pictures for its tab overview (safari.rs).
     let safari_pictures = config.data_dir.join("safari-tabs");
     let _ = std::fs::create_dir_all(&safari_pictures);
     webview.map_folder_to_any_page(safari::TABS_HOST, &safari_pictures)?;
-    // The folder and its songs as last listed (sent again when the page reloads).
-    let mut music_dir: Option<PathBuf> = None;
-    let mut music_listing: Option<String> = None;
     let (customize_list, customize_listed) = std::sync::mpsc::channel::<String>();
     let mut customize_posted: Option<u64> = None;
     let mut customize_message: Option<String> = None;
@@ -394,6 +387,8 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     // The game's weather, kept to send again when the page reloads.
     let weather_watch = WeatherWatch::start(bridge.clone());
     let mut weather_message: Option<String> = None;
+    // ReuzPlay: Convoy's other players (sent again at each read: nothing to keep for a reloaded page).
+    let convoy_watch = ConvoyWatch::start(bridge.clone());
     // Whether the game's window shows (as last told the page; sent again to a reloaded page).
     let mut game_shown = true;
     // Whether the game runs (its process, the plugin's pid), as last told the page. As it closes (or crashes)
@@ -462,10 +457,6 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     let mut youtube_music_state: Option<youtube_music::State> = None;
     let (mut youtube_music_window_open, mut youtube_music_confirming) = (false, false);
     let mut youtube_music_playback: Option<String> = None;
-    // Player's own player (music_folder.rs), while the page uses it, and what it last said played.
-    let mut music_player: Option<music_folder::Player> = None;
-    let mut music_player_playback: Option<String> = None;
-    let mut music_player_log = play_log::PlayLog::new("player");
     // Safari's pages (safari.rs), while the page uses them, and what each tab last said (sent again when the page
     // reloads) and whether any plays.
     let mut safari: Option<safari::Safari> = None;
@@ -697,9 +688,6 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                     .game_connected
                     .then(|| westplay_setup::game::Kind::of_bridge(plugin.game.load(Ordering::Relaxed)))
                     .flatten();
-                if let Some(kind) = status.game {
-                    music_watch.game(kind);
-                }
                 status.screen_drawing = status.game_connected && screen_frame != 0 && screen_age < 120;
                 // Lite fork: out of the game's view the screen's frames go out slowly (capture.rs).
                 if let Some(pipeline) = pipeline.as_ref() {
@@ -869,6 +857,11 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
             weather_message = Some(message);
         }
 
+        // The newest read alone.
+        if let Some(players) = convoy_watch.updates.try_iter().last() {
+            let _ = webview.post_json(&convoy_message(&players));
+        }
+
         while let Ok(update) = map_watch.updates.try_recv() {
             if map_shown != (update.folder.clone(), update.built) {
                 map_shown = (update.folder.clone(), update.built);
@@ -891,16 +884,6 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
         }
         while let Ok(found) = player_watch.speakers.try_recv() {
             part_speakers = Some(found);
-        }
-        if let Some((folder, listing)) = music_watch.take() {
-            if folder != music_dir {
-                if let Some(player) = &music_player {
-                    let _ = player.serve(folder.as_deref());
-                }
-                music_dir = folder;
-            }
-            let _ = webview.post_json(&listing);
-            music_listing = Some(listing);
         }
 
         // New Telegram messages, for the cab's banner.
@@ -952,14 +935,6 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                         if let Some(playback) = &youtube_music_playback {
                             let _ = webview.post_json(playback);
                         }
-                    }
-                    if let Some(listing) = &music_listing {
-                        let _ = webview.post_json(listing);
-                    }
-                    if music_player.is_some()
-                        && let Some(playback) = &music_player_playback
-                    {
-                        let _ = webview.post_json(playback);
                     }
                     if safari.is_some() {
                         for message in safari_tabs.values() {
@@ -1098,13 +1073,6 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                         {
                             let _ = youtube.reload();
                         }
-                    }
-                }
-                Some(PageMessage::Player { command }) => {
-                    if music_player.is_none() && matches!(command, music_folder::Command::Pause) {
-                        // Nothing to pause: Player's player isn't running.
-                    } else if let Some(player) = start_music_player(&mut music_player, &stage, &config, music_dir.as_deref()) {
-                        let _ = player.command(&command);
                     }
                 }
                 Some(PageMessage::Safari { command }) => {
@@ -1560,47 +1528,6 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
             }
         }
 
-        // What Player's page says, for the page; its WebView failing closes it, as the game closing does.
-        if let Some(player) = &music_player {
-            if player.failed() || players_closing {
-                if players_closing {
-                    log!("[player] closed with the game");
-                } else {
-                    log!("[player] its browser failed: closed, the page opens it again");
-                }
-                if let Some(line) = music_player_log.heard(None) {
-                    log!("{line}");
-                }
-                if let Some(failed) = music_player.take() {
-                    failed.close(&stage);
-                }
-                music_player_playback = None;
-                let _ = webview.post_json(&music_folder::playback_message(None));
-            } else {
-                for report in player.take_reports() {
-                    match report {
-                        music_folder::Report::Spectrum(bars) => {
-                            let _ = webview.post_json(&speakers::spectrum_message(&bars));
-                        }
-                        music_folder::Report::Playback(playback) => {
-                            // Times only in the log, never the song.
-                            let heard = playback.as_deref().map(|playback| play_log::Heard {
-                                doing: play_log::doing(playback.loading, playback.playing),
-                                track: Some(playback.file.as_str()),
-                                position: playback.position,
-                            });
-                            if let Some(line) = music_player_log.heard(heard) {
-                                log!("{line}");
-                            }
-                            let message = music_folder::playback_message(playback.as_deref());
-                            let _ = webview.post_json(&message);
-                            music_player_playback = Some(message);
-                        }
-                    }
-                }
-            }
-        }
-
         // What Safari's pages say, for the page; its browser failing closes it, as the game closing does (every tab
         // let go: the page shows them again as it wants them).
         if let Some(browser) = &mut safari {
@@ -1778,9 +1705,6 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                 let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
             }
             if let Some(player) = &spotify {
-                let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
-            }
-            if let Some(player) = &music_player {
                 let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
             }
             if let Some(browser) = &mut safari {
@@ -2268,28 +2192,6 @@ fn start_apple_music<'a>(
     apple_music.as_ref()
 }
 
-/// Player's own player, started as the page first plays (on the cabin page's profile, as YouTube Music's), the
-/// songs of `music` served to it; or `None` if it couldn't start.
-fn start_music_player<'a>(
-    music_player: &'a mut Option<music_folder::Player>,
-    stage: &Stage,
-    config: &Config,
-    music: Option<&std::path::Path>,
-) -> Option<&'a music_folder::Player> {
-    if music_player.is_none() {
-        let user_data = config.data_dir.join("webview2");
-        let page = config.data_dir.join("player-page");
-        match music_folder::Player::start(stage, config.width, config.height, &user_data, &page, music) {
-            Ok(started) => {
-                log!("[player] opened");
-                *music_player = Some(started)
-            }
-            Err(e) => startup::mark(&format!("host: Player couldn't start: {e}")),
-        }
-    }
-    music_player.as_ref()
-}
-
 /// Safari's browser, started as the page first asks something of it (on a profile of its own: `webview2-safari`),
 /// or `None` if it couldn't start.
 fn start_safari<'a>(
@@ -2580,8 +2482,6 @@ enum PageMessage {
     AppleMusic { command: apple_music::Command },
     /// A command for YouTube Music's web player (`youtubeMusic`): its sign-in, a question, its controls.
     YoutubeMusic { command: youtube_music::Command },
-    /// A command for Player's own player (`player`): what to play from the music folder, its controls.
-    Player { command: music_folder::Command },
     /// What the Safari app asks of its pages (`safari`): a tab shown, loaded, typed into, and so on.
     Safari { command: safari::Command },
     /// The text field selected on the page, a number that changes with every selection (0: none), for the
@@ -2663,6 +2563,12 @@ fn player_messages_for(player: &Player) -> Vec<String> {
         serde_json::json!({ "type": "timeZones", "on": player.time_zones }).to_string(),
         serde_json::json!({ "type": "units", "mph": player.mph }).to_string(),
     ]
+}
+
+/// ReuzPlay: Convoy's other players for the page: `{"type":"convoy","players":[[id, x, z, name], …]}`.
+fn convoy_message(players: &[ConvoyPlayer]) -> String {
+    let players: Vec<_> = players.iter().map(|p| serde_json::json!([p.id, p.x, p.z, p.name])).collect();
+    serde_json::json!({ "type": "convoy", "players": players }).to_string()
 }
 
 /// The game's weather for the page:

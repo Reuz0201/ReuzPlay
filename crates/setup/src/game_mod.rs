@@ -152,6 +152,71 @@ const BUS_SIZE: &str = "gps_drawable_size: (1024, 512)";
 /// The stock GPS screen's script.
 const STOCK_GPS: &str = "ui/gps.sii";
 
+/// ReuzPlay: the layouts whose script a mod brings, not the game ([`ModScreens`]).
+const MOD_LAYOUTS: &[&str] = &["bmw-m3-cs"];
+
+/// ReuzPlay: the screens' scripts of the installed mods ReuzPlay has a layout for ([`MOD_LAYOUTS`]), each read from the
+/// player's own copy of the mod and patched as the game's are, on their PC alone: ReuzPlay ships nothing of a mod's,
+/// and a mod made here is never to be shared.
+#[derive(Default)]
+pub struct ModScreens(Vec<(&'static str, Vec<u8>)>);
+
+impl ModScreens {
+    /// From the installed mods' files; of several mods with the same script, the newest file's. A mod that can't be
+    /// read gives none.
+    pub fn read(mods: &[PathBuf]) -> Self {
+        let mut newest: Vec<&PathBuf> = mods.iter().collect();
+        newest.sort_by_key(|path| std::cmp::Reverse(std::fs::metadata(path).and_then(|data| data.modified()).ok()));
+        let wanted = screen_layouts().iter().filter(|layout| MOD_LAYOUTS.contains(&layout.id));
+        let mut missing: Vec<&'static str> = wanted.flat_map(|layout| layout.gps_scripts.iter().copied()).collect();
+        let mut found = Vec::new();
+        for path in newest {
+            if missing.is_empty() {
+                break;
+            }
+            let mount = if path.is_dir() {
+                Mount::Folder(path.clone())
+            } else {
+                match Archive::open(path) {
+                    Ok(archive) => Mount::Archive(archive),
+                    Err(_) => continue,
+                }
+            };
+            let files = GameFiles::new(vec![mount]);
+            missing.retain(|script| {
+                let bytes = files.read(script).ok().flatten();
+                let text = bytes.and_then(|bytes| westplay_mapdata::save::text(&bytes).ok().map(|text| text.into_owned()));
+                match text {
+                    Some(text) => {
+                        found.push((*script, text));
+                        false
+                    }
+                    None => true,
+                }
+            });
+        }
+        Self(found)
+    }
+
+    fn script(&self, path: &str) -> Option<&[u8]> {
+        self.0.iter().find(|(script, _)| *script == path).map(|(_, text)| text.as_slice())
+    }
+}
+
+/// The layout at `index`'s scripts, patched from the mod's ([`ModScreens`]). None: the mod isn't installed, or its
+/// script isn't as read (an update of the mod): it keeps its own screen, and the rest of ReuzPlay's mod is made.
+fn mod_screen_scripts(mods: &ModScreens, index: usize) -> Vec<(String, Vec<u8>)> {
+    let layout = &screen_layouts()[index];
+    let (texture, rows) = (texture_name(layout), ScreenLayout::texture_height(index));
+    let shown = SHOWN_PARTS.iter().find(|(id, _)| *id == layout.id).map(|(_, part)| part);
+    let patched = |script: &&'static str| {
+        let text = std::str::from_utf8(mods.script(script)?).ok()?;
+        let patched = patch_gps_script(text, &texture, shown, rows).ok()?;
+        Some(((*script).to_owned(), patched.into_bytes()))
+    };
+    layout.gps_scripts.iter().filter_map(patched).collect()
+}
+
 /// The 7" interiors' definitions, each the player's own with [`SHARP_SIZE`] added after its `dashboard_path`.
 /// Whole or not at all: an interior not as read (naming a GPS screen or its size already: a game update)
 /// leaves them all at the game's size.
@@ -299,11 +364,12 @@ impl std::error::Error for BuildError {}
 
 /// The mod built from `game` (the installed game, mounted), as the bytes of its `.scs` file; the tablet at the
 /// game's trucks' slots for it and at `mod_trucks` (the installed mods': `tablet::mod_trucks`); the cab's mark in the
-/// dashboard scripts of `cab_marks` (`cab_mark::for_tablet`). Nothing of a mod's (owner 2026-11-16: WestPlay works on
-/// the vehicles it supports alone, the tablet in any).
+/// dashboard scripts of `cab_marks` (`cab_mark::for_tablet`). Of a mod's, only the screens in `mod_screens` (ReuzPlay:
+/// [`ModScreens`]; owner 2026-11-16: WestPlay works on the vehicles it supports alone, the tablet in any).
 pub fn build(
     game: &GameFiles,
     mod_trucks: &[crate::tablet::Spot],
+    mod_screens: &ModScreens,
     cab_marks: &cab_mark::Marks,
 ) -> Result<(Vec<u8>, Built), BuildError> {
     let mut files: Vec<(String, Vec<u8>)> = vec![
@@ -366,7 +432,11 @@ pub fn build(
             continue;
         }
         // Each of its scripts the game has (a layout whose scripts it has none of is missing).
-        let scripts = game_screen_scripts(game, index)?;
+        let scripts = if MOD_LAYOUTS.contains(&layout.id) {
+            mod_screen_scripts(mod_screens, index)
+        } else {
+            game_screen_scripts(game, index)?
+        };
         if scripts.is_empty() {
             built.missing.push(layout.id);
         } else {
@@ -442,7 +512,7 @@ fn game_screen_scripts(game: &GameFiles, index: usize) -> Result<Vec<(String, Ve
 /// Whether the layout at `index` is a screen the game draws itself ([`game_screen_scripts`]).
 fn game_screen(index: usize) -> bool {
     let id = screen_layouts()[index].id;
-    id != TABLET && id != TABLET_2 && !OWN_SCREENS.iter().any(|own| own.layout == id)
+    id != TABLET && id != TABLET_2 && !MOD_LAYOUTS.contains(&id) && !OWN_SCREENS.iter().any(|own| own.layout == id)
 }
 
 /// The coaches' screens files ([`BUS_SCREENS`]) made [`BUS_SIZE`], of those whose script's layout is among `patched`
@@ -486,6 +556,20 @@ pub fn game_screens_current(game: &GameFiles, built: &Path) -> bool {
     }
     let (sized, _) = bus_screens_files(game, &patched);
     BUS_SCREENS.iter().all(|&(path, _)| same(path, sized.iter().find(|(at, _)| at == path).map(|(_, bytes)| bytes)))
+}
+
+/// ReuzPlay: whether the mod built at `built` has the installed mods' screens as `mods` would make them now: not so
+/// once such a mod is installed, updated or taken out.
+pub fn mod_screens_current(mods: &ModScreens, built: &Path) -> bool {
+    let Ok(archive) = Archive::open(built) else { return false };
+    let ours = GameFiles::new(vec![Mount::Archive(archive)]);
+    (0..screen_layouts().len()).filter(|&index| MOD_LAYOUTS.contains(&screen_layouts()[index].id)).all(|index| {
+        let files = mod_screen_scripts(mods, index);
+        screen_layouts()[index].gps_scripts.iter().all(|&script| {
+            let made = files.iter().find(|(path, _)| path == script).map(|(_, bytes)| bytes);
+            ours.read(script).ok().flatten().as_ref() == made
+        })
+    })
 }
 
 /// Writes the mod into `mod_dir` (WestPlay's own folder), replacing the one there whole: written beside it
@@ -1364,7 +1448,7 @@ mod tests {
             std::fs::write(exclusive, text).unwrap();
         }
         let files = GameFiles::new(vec![westplay_mapdata::files::Mount::Folder(root.clone())]);
-        let (bytes, built) = build(&files, &[], &cab_mark::Marks::default()).unwrap();
+        let (bytes, built) = build(&files, &[], &ModScreens::default(), &cab_mark::Marks::default()).unwrap();
         assert_eq!(built.not_sharp, None);
         let out = root.join("westplay.scs");
         std::fs::write(&out, bytes).unwrap();
@@ -1426,6 +1510,41 @@ mod tests {
     }
 
     #[test]
+    fn a_mods_wide_screen_is_patched_from_the_installed_mod_and_follows_it() {
+        let root = std::env::temp_dir().join(format!("westplay-mod-screens-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (car, out) = (root.join("car"), root.join("westplay.scs"));
+        std::fs::create_dir_all(car.join("ui/dashboard")).unwrap();
+        let script = car.join("ui/dashboard/m3cs_gps.sii");
+        // Its fields unindented and a parking camera of its own, as the mod writes them.
+        std::fs::write(&script, CAMERA_SCRIPT.replace("\n ", "\n")).unwrap();
+        let game = GameFiles::new(Vec::new());
+        let make = |mods: &ModScreens| {
+            let (bytes, built) = build(&game, &[], mods, &cab_mark::Marks::default()).unwrap();
+            std::fs::write(&out, bytes).unwrap();
+            built
+        };
+
+        let installed = ModScreens::read(&[root.join("not-there.scs"), car.clone()]);
+        assert!(make(&installed).patched.contains(&"bmw-m3-cs"));
+        assert!(mod_screens_current(&installed, &out));
+        let ours = GameFiles::new(vec![Mount::Archive(Archive::open(&out).unwrap())]);
+        let made = String::from_utf8(ours.read("ui/dashboard/m3cs_gps.sii").unwrap().unwrap()).unwrap();
+        assert!(made.contains("_nameless.westplay.screen") && made.contains("_nameless.westplay.parking"));
+        drop(ours);
+
+        // Taken out, or its script no longer one ReuzPlay can patch: left out, the rest of the mod made.
+        let none = ModScreens::default();
+        assert!(!mod_screens_current(&none, &out));
+        std::fs::write(&script, "SiiNunit\n{\n}\n").unwrap();
+        for mods in [none, ModScreens::read(&[car])] {
+            assert!(make(&mods).missing.contains(&"bmw-m3-cs"));
+            assert!(mod_screens_current(&mods, &out));
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn refuses_a_script_without_a_screen_on_group() {
         assert_eq!(
             patch_gps_script(&SCRIPT.replace("id: 100", "id: 7"), "x", None, FRAME_HEIGHT),
@@ -1450,7 +1569,7 @@ mod tests {
     fn builds_the_mod_from_the_installed_game() {
         let game = crate::game::find(crate::game::Kind::Ets2).into_iter().next().expect("the game installed");
         let files = GameFiles::install(&game.dir).unwrap();
-        let (bytes, built) = build(&files, &[], &cab_mark::Marks::default()).unwrap();
+        let (bytes, built) = build(&files, &[], &ModScreens::default(), &cab_mark::Marks::default()).unwrap();
         let out = std::env::temp_dir().join(file_name(game.kind));
         std::fs::write(&out, &bytes).unwrap();
         println!("{} bytes, patched {:?}, missing {:?}: {}", bytes.len(), built.patched, built.missing, out.display());
@@ -1501,7 +1620,7 @@ mod tests {
         let files = GameFiles::new(vec![westplay_mapdata::files::Mount::Folder(root.clone())]);
         let out = root.join("westplay.scs");
         let make = || {
-            let (bytes, built) = build(&files, &[], &cab_mark::Marks::default()).unwrap();
+            let (bytes, built) = build(&files, &[], &ModScreens::default(), &cab_mark::Marks::default()).unwrap();
             std::fs::write(&out, bytes).unwrap();
             built
         };
@@ -1543,7 +1662,7 @@ mod tests {
     fn the_smart_dash_advanced_gets_a_screen_of_its_own() {
         let root = smart_dash_game("whole", "/ui/dashboard/scania_2025_gps.sii");
         let files = GameFiles::new(vec![westplay_mapdata::files::Mount::Folder(root.clone())]);
-        let (bytes, built) = build(&files, &[], &cab_mark::Marks::default()).unwrap();
+        let (bytes, built) = build(&files, &[], &ModScreens::default(), &cab_mark::Marks::default()).unwrap();
         assert!(built.patched.contains(&"scania-2025") && built.patched.contains(&"scania-2025-advanced"));
         // No 7" interiors here (the Smart Dash's alone): the build says the 7" screen stays as the game has it.
         assert_eq!(built.not_sharp.as_deref(), Some("no 7\" interiors"));
@@ -1576,7 +1695,7 @@ mod tests {
         // A screens file naming another script (a game update): no Advanced screen, and nothing of it.
         let root = smart_dash_game("unlike", "/ui/dashboard/scania_2026_gps.sii");
         let files = GameFiles::new(vec![westplay_mapdata::files::Mount::Folder(root.clone())]);
-        let (bytes, built) = build(&files, &[], &cab_mark::Marks::default()).unwrap();
+        let (bytes, built) = build(&files, &[], &ModScreens::default(), &cab_mark::Marks::default()).unwrap();
         assert!(built.patched.contains(&"scania-2025") && built.missing.contains(&"scania-2025-advanced"));
         let out = root.join("westplay.scs");
         std::fs::write(&out, bytes).unwrap();
@@ -1617,7 +1736,7 @@ ui::text : _nameless._.map {
         let with_toy = GameFiles::new(vec![westplay_mapdata::files::Mount::Folder(game.clone())]);
         let script = "ui/dashboard/gps.dlc_toys.sii";
         let built_script = |game: &GameFiles| {
-            let (bytes, built) = build(game, &[], &cab_mark::Marks::default()).unwrap();
+            let (bytes, built) = build(game, &[], &ModScreens::default(), &cab_mark::Marks::default()).unwrap();
             assert!(built.patched.contains(&"ob-gps"), "{built:?}");
             let out = root.join("westplay.scs");
             std::fs::write(&out, bytes).unwrap();

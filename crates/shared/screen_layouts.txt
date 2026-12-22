@@ -44,3 +44,7 @@ man-lions-24      ui/dashboard/man_lions_24_gps.sii
 # texture of its own so it can show another app than the hanging one (`tablet`): crates/setup tablet.rs. Last, so every
 # other layout's texture keeps its height. The app is never told it: the plugin says `tablet` for it.
 tablet-2
+# ReuzPlay (2026-12-22): the BMW M3 CS (G80) by carbon901 & Deppelover, a mod: the wide centre screen of its curved
+# display, a script of the mod's own. The mod builder patches the player's installed copy on their PC (crates/setup
+# game_mod.rs, `ModScreens`); nothing of the mod ships with ReuzPlay. After tablet-2: the others keep their heights.
+bmw-m3-cs         ui/dashboard/m3cs_gps.sii
