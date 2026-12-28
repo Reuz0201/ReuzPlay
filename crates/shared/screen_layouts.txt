@@ -48,3 +48,4 @@ tablet-2
 # display, a script of the mod's own. The mod builder patches the player's installed copy on their PC (crates/setup
 # game_mod.rs, `ModScreens`); nothing of the mod ships with ReuzPlay. After tablet-2: the others keep their heights.
 bmw-m3-cs         ui/dashboard/m3cs_gps.sii
+bmw-roof

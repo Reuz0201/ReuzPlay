@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { isInHost, postToHost } from '../shared/host'
+import { cabClock, isInHost, postToHost } from '../shared/host'
 import { appleMusicPlayer, pauseAppleMusicWithGame } from './apps/music/pauseWithGame'
 import { BRIGHTNESS_STEP, keybinds, stepped } from './apps/keybinds'
 import { oneAtATime } from './apps/oneAtATime'
@@ -23,8 +23,10 @@ import { type Route, routeKey } from './state/navigation'
 import { nextPhaseAt, type PowerPhase } from './state/power'
 import { meterFrames } from './state/frameMeter'
 import type { TabletApp } from './state/regions'
-import { connectHost, useCabin, useLive } from './state/store'
+import { connectHost, go, useCabin, useLive } from './state/store'
 import { useText } from './state/text'
+import { FuelAlert } from './maps/FuelAlert'
+import { scheduledBrightness } from './state/brightnessSchedule'
 import { followTimeZone } from './state/timeZone'
 
 /**
@@ -53,6 +55,13 @@ export function CabinApp() {
   useEffect(() => followKeybinds(), [])
   // The clock where the truck is: its country's time zone, as the game's own clock (state/timeZone.ts).
   useEffect(() => followTimeZone(), [])
+  // Only apply on entry and at day/night boundaries. Manual changes last until the next boundary.
+  const scheduled = useLive(({ telemetry, clockShift }) =>
+    telemetry ? scheduledBrightness(cabClock(telemetry, clockShift)) : null,
+  )
+  useEffect(() => {
+    if (scheduled !== null && isInHost()) useCabin.getState().setBrightness(scheduled)
+  }, [scheduled])
   // TruckersMP: its other players, read while the game runs under it (the map's dots, a route's traffic).
   useEffect(() => followTruckersMp(), [])
   // The page's own frames while the game runs, for the host's performance line (state/frameMeter.ts).
@@ -73,6 +82,22 @@ export function CabinApp() {
   useEffect(() => postToHost({ type: 'startup', stage: `power ${phase}` }), [phase])
 
   const powered = !FOLLOW_POWER || phase === 'on'
+  const roofEnabled = useCabin((s) => s.roofYoutube)
+  const layout = useLive((s) => s.screenLayout)
+  const moving = useLive((s) => Math.abs(s.telemetry?.speed ?? 0) >= 0.1)
+  const cinema =
+    powered &&
+    roofEnabled &&
+    (layout === 'bmw-m3-cs' || layout === 'bmw-roof') &&
+    route.kind === 'app' &&
+    route.app === 'youtube'
+  useEffect(() => {
+    postToHost({ type: 'roof', open: cinema && !moving })
+    if (cinema && moving && layout === 'bmw-roof') {
+      youtubePlayer.pauseHere()
+      go({ type: 'showHome' })
+    }
+  }, [cinema, moving, layout])
   const regions = useScreenRegions()
 
   return (
@@ -89,6 +114,7 @@ export function CabinApp() {
       >
         {/* The screen mounts when the power is on, and fades in after the boot. */}
         {powered && <Screens route={route} />}
+        {powered && <FuelAlert />}
       </Shell>
       {/* ReuzPlay: the tablets' own apps, each in its part of the page beside the main screen's (state/regions.ts). */}
       {powered && regions.map((app, index) => <TabletRegion key={`${index}:${app}`} app={app} index={index + 1} />)}

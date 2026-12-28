@@ -1249,6 +1249,9 @@ pub fn assemble(placed: &[Placed]) -> Vec<Speaker> {
 /// forward, pitch up), as the telemetry has it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Head {
+    /// Music attenuation travels with the listener so each new player gets the current state.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reversing: bool,
     pub x: f32,
     pub y: f32,
     pub z: f32,
@@ -1259,6 +1262,7 @@ pub struct Head {
 impl Head {
     pub fn of(telemetry: &westplay_shared::Telemetry) -> Self {
         Self {
+            reversing: false,
             x: telemetry.head_x,
             y: telemetry.head_y,
             z: telemetry.head_z,
@@ -1516,7 +1520,7 @@ mod tests {
 
     #[test]
     fn takes_only_a_head_in_a_cab() {
-        let head = Head { x: 0.0, y: 0.3, z: 0.1, heading: 0.05, pitch: -0.02 };
+        let head = Head { reversing: false, x: 0.0, y: 0.3, z: 0.1, heading: 0.05, pitch: -0.02 };
         assert!(head.is_sound());
         assert!(!Head { x: f32::NAN, ..head }.is_sound() && !Head { y: 1e9, ..head }.is_sound());
         let bass = speaker([OPEN, 100.0], 0.0, Channel::Both, [0.0, 1.0, 0.0]);

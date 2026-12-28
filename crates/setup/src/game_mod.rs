@@ -24,8 +24,8 @@ use std::path::{Path, PathBuf};
 use westplay_mapdata::archive::Archive;
 use westplay_mapdata::files::{GameFiles, Mount};
 use westplay_shared::{
-    CAB_MARK_HEIGHT, CAB_MARK_WIDTH, PARKING_MARK_HEIGHT, PARKING_MARK_WIDTH, FRAME_HEIGHT, FRAME_WIDTH,
-    ScreenLayout, TABLET, TABLET_2, screen_layouts,
+    CAB_MARK_HEIGHT, CAB_MARK_WIDTH, FRAME_HEIGHT, FRAME_WIDTH, PARKING_MARK_HEIGHT, PARKING_MARK_WIDTH, ScreenLayout,
+    TABLET, TABLET_2, screen_layouts,
 };
 
 use crate::cab_mark;
@@ -185,7 +185,8 @@ impl ModScreens {
             let files = GameFiles::new(vec![mount]);
             missing.retain(|script| {
                 let bytes = files.read(script).ok().flatten();
-                let text = bytes.and_then(|bytes| westplay_mapdata::save::text(&bytes).ok().map(|text| text.into_owned()));
+                let text =
+                    bytes.and_then(|bytes| westplay_mapdata::save::text(&bytes).ok().map(|text| text.into_owned()));
                 match text {
                     Some(text) => {
                         found.push((*script, text));
@@ -372,10 +373,23 @@ pub fn build(
     mod_screens: &ModScreens,
     cab_marks: &cab_mark::Marks,
 ) -> Result<(Vec<u8>, Built), BuildError> {
+    build_with_protection(game, mod_trucks, mod_screens, cab_marks, false)
+}
+
+pub fn build_with_protection(
+    game: &GameFiles,
+    mod_trucks: &[crate::tablet::Spot],
+    mod_screens: &ModScreens,
+    cab_marks: &cab_mark::Marks,
+    protected: bool,
+) -> Result<(Vec<u8>, Built), BuildError> {
     let mut files: Vec<(String, Vec<u8>)> = vec![
         ("manifest.sii".into(), manifest().into_bytes()),
         ("description.txt".into(), b"WestPlay screens. Requires the WestPlay app and plugin.\n".to_vec()),
     ];
+    if protected {
+        files.push((crate::damage::PATH.into(), crate::damage::definition(game).map_err(BuildError::Read)?));
+    }
     let mut built = Built::default();
     for (index, layout) in screen_layouts().iter().enumerate() {
         let texture = texture_name(layout);
@@ -385,6 +399,14 @@ pub fn build(
         files.push((format!("{SCREEN_DIR}/{texture}.dds"), transparent_dds(FRAME_WIDTH, rows)));
         // WestPlay's tablet: its model shows the texture (no script draws it), whole or missing.
         // ReuzPlay: the standing tablet's texture (`tablet-2`), its model made with the hanging one's below.
+        if layout.id == westplay_shared::ROOF {
+            if mod_screens.0.iter().any(|(path, _)| *path == "ui/dashboard/m3cs_gps.sii") {
+                let screen = format!("/{SCREEN_DIR}/{texture}.tobj");
+                files.extend(crate::tablet::roof_tv(&screen, rows).map_err(BuildError::Read)?);
+                built.patched.push(layout.id);
+            }
+            continue;
+        }
         if layout.id == TABLET_2 {
             continue;
         }
@@ -512,7 +534,11 @@ fn game_screen_scripts(game: &GameFiles, index: usize) -> Result<Vec<(String, Ve
 /// Whether the layout at `index` is a screen the game draws itself ([`game_screen_scripts`]).
 fn game_screen(index: usize) -> bool {
     let id = screen_layouts()[index].id;
-    id != TABLET && id != TABLET_2 && !MOD_LAYOUTS.contains(&id) && !OWN_SCREENS.iter().any(|own| own.layout == id)
+    id != westplay_shared::ROOF
+        && id != TABLET
+        && id != TABLET_2
+        && !MOD_LAYOUTS.contains(&id)
+        && !OWN_SCREENS.iter().any(|own| own.layout == id)
 }
 
 /// The coaches' screens files ([`BUS_SCREENS`]) made [`BUS_SIZE`], of those whose script's layout is among `patched`
@@ -709,8 +735,12 @@ pub fn patch_gps_script(text: &str, texture: &str, shown: Option<&ShownPart>, ro
         field(&lines, group, "my_children").unwrap_or("0").parse().map_err(|_| "my_children isn't a count")?;
     let coord = |name| field(&lines, group, name).ok_or_else(|| format!("the group has no {name}"));
     let number = |text: &str| text.parse::<f64>().map_err(|_| format!("the group's coordinate {text}"));
-    let (l, r, t, b) =
-        (number(coord("coords_l")?)?, number(coord("coords_r")?)?, number(coord("coords_t")?)?, number(coord("coords_b")?)?);
+    let (l, r, t, b) = (
+        number(coord("coords_l")?)?,
+        number(coord("coords_r")?)?,
+        number(coord("coords_t")?)?,
+        number(coord("coords_b")?)?,
+    );
     let whole = ShownPart { left: 0.0, right: 1.0, top: 0.0, bottom: 1.0 };
     let part = shown.unwrap_or(&whole);
     // Its coordinates go up the screen: the top is the larger. The frame's rows on the part, the texture's
@@ -1494,7 +1524,10 @@ mod tests {
     fn marks_each_display_of_a_dashboard_that_has_them() {
         let script = "SiiNunit\n{\nui::window : _nameless.wnd {\n my_children: 2\n my_children[0]: _nameless.d1\n my_children[1]: _nameless.small\n coords_l: 0\n coords_r: 1440\n coords_t: 540\n coords_b: 0\n my_parent: null\n}\n\nui::group : _nameless.d1 {\n my_children: 0\n coords_l: 0\n coords_r: 1440\n coords_t: 540\n coords_b: 0\n my_parent: _nameless.wnd\n}\n\nui::group : _nameless.small {\n my_children: 0\n coords_l: 0\n coords_r: 100\n coords_t: 540\n coords_b: 0\n my_parent: _nameless.wnd\n}\n\n}\n";
         let patched = patch_dashboard_script(script, "cab_mark").unwrap();
-        assert!(patched.contains("ui::group : _nameless.d1 {\n my_children: 1\n my_children[0]: _nameless.westplay.cab0\n"), "{patched}");
+        assert!(
+            patched.contains("ui::group : _nameless.d1 {\n my_children: 1\n my_children[0]: _nameless.westplay.cab0\n"),
+            "{patched}"
+        );
         assert!(patched.contains("my_parent: _nameless.d1\n"), "{patched}");
         // Not in a group that covers only part of the window.
         assert!(!patched.contains("my_parent: _nameless.small\n}\n\nui::text"), "{patched}");
@@ -1766,18 +1799,28 @@ ui::text : _nameless._.map {
             "{patched}"
         );
         assert!(patched.contains("screen_ob_gps.mat"), "{patched}");
-        assert!(patched.contains(" coords_l: -1
+        assert!(
+            patched.contains(
+                " coords_l: -1
  coords_r: 301
  coords_t: 169
  coords_b: -3
-"), "{patched}");
+"
+            ),
+            "{patched}"
+        );
         // A player without Cabin Accessories: a window of WestPlay's at its path, its image alone.
         let own = built_script(&GameFiles::new(Vec::new()));
-        assert!(own.contains(" coords_l: -1
+        assert!(
+            own.contains(
+                " coords_l: -1
  coords_r: 1001
  coords_t: 1001
  coords_b: -13
-"), "{own}");
+"
+            ),
+            "{own}"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

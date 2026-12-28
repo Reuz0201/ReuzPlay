@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { BmwInstall } from './BmwInstall'
+import { CollisionProtection } from './CollisionProtection'
 import { Button, Checking, Group, Note, Panel, Row, Status, Tick } from '../room/parts'
 import { banner, explain, gameSummary, useGameRunning, useWords } from '../room/room'
 import { ownName } from '../languages'
@@ -109,6 +111,16 @@ export function Setup(props: PageProps) {
           error={error}
         />
       ))}
+      {games.some((game) => game.kind === 'ets2') && <CollisionProtection disabled={installing || running !== false} />}
+      {games
+        .filter((g) => g.kind === 'ets2')
+        .map((g) => (
+          <BmwInstall
+            key={g.dir}
+            profiles={props.checks[g.dir]?.profiles ?? []}
+            disabled={installing || running !== false}
+          />
+        ))}
       {notSetUp.map((game, at) => (
         <Group key={game.dir} title={GAME_NAMES[game.kind]} place={4 + games.length + at}>
           <Row title={w.folder} detail={game.dir} />

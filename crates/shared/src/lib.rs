@@ -30,7 +30,8 @@ pub fn bridge_name() -> String {
     format!("Local\\WestPlay.Bridge.v{BRIDGE_VERSION}")
 }
 pub const BRIDGE_MAGIC: u32 = u32::from_le_bytes(*b"WPB7");
-pub const BRIDGE_VERSION: u32 = 31;
+pub const BRIDGE_VERSION: u32 = 32;
+pub const ROOF: &str = "bmw-roof";
 
 /// Size of the app's frames, and the base size of the screen textures in the mod (`westplay_setup::game_mod`
 /// builds them from these).
@@ -419,7 +420,7 @@ fn parse_screen_layouts(text: &'static str) -> Vec<ScreenLayout> {
             let gps_scripts: Vec<&'static str> = fields.collect();
             // Only the tablet is drawn by no script: any other line without one is a mistake.
             assert!(
-                !gps_scripts.is_empty() || id == TABLET || id == TABLET_2,
+                !gps_scripts.is_empty() || id == TABLET || id == TABLET_2 || id == ROOF,
                 "screen_layouts.txt: expected `id gps-script...`, got {line:?}"
             );
             // Read once, for the program's life.
@@ -615,6 +616,7 @@ pub struct HostBlock {
     /// ReuzPlay: the part of the frame (each [`FRAME_WIDTH`] wide, from its left: [`MAX_REGIONS`]) each tablet
     /// ([`tablet_of`]) shows while the truck's own screen shows ReuzPlay; 0, the main screen's (the same picture).
     pub tablet_regions: [AtomicU32; TABLETS],
+    pub roof_requested: AtomicU32,
 }
 
 /// What WestPlay does from the game by a key of the player's choosing (the app's settings).

@@ -75,7 +75,9 @@ impl Inner {
 /// build); while developing, the release build of it (the one the dev loop builds and installs).
 fn plugin_file(app: &AppHandle) -> Option<PathBuf> {
     let candidates: Vec<PathBuf> = if cfg!(debug_assertions) {
-        vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/release").join(plugin::FILE_NAME)]
+        let dir =
+            if std::env::var("REUZPLAY_HOT").as_deref() == Ok("1") { "../target/hot" } else { "../target/release" };
+        vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(dir).join(plugin::FILE_NAME)]
     } else {
         let resources = app.path().resource_dir().ok().map(|dir| dir.join(plugin::FILE_NAME));
         let beside = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join(plugin::FILE_NAME)));
@@ -193,6 +195,43 @@ fn onboarding_language() -> Option<String> {
             .1;
         westplay_mapdata::locale::game_language(&std::fs::read_to_string(config).ok()?)
     })
+}
+
+// Keep automatic screen refreshes, reinstalls and the ETS2 toggle in sync.
+static MOD_WRITE: Mutex<()> = Mutex::new(());
+
+fn protection_enabled(kind: Kind) -> Result<bool, String> {
+    if kind != Kind::Ets2 {
+        return Ok(false);
+    }
+    let dir = places::westplay_documents().ok_or("noDocuments")?;
+    westplay_setup::damage::enabled(&dir.join(game_mod::file_name(kind)))
+}
+
+#[tauri::command]
+pub async fn collision_protection(enabled: Option<bool>, store: State<'_, SetupStore>) -> Result<bool, String> {
+    let inner = store.0.clone();
+    blocking(move || {
+        let _guard = MOD_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+        let kind = Kind::Ets2;
+        let current = protection_enabled(kind)?;
+        let Some(next) = enabled else { return Ok(current) };
+        if next == current {
+            return Ok(current);
+        }
+        if game::running() {
+            return Err("gameRunning".into());
+        }
+        let game = inner.record().game(kind).ok_or("gameGone")?;
+        let dir = places::westplay_documents().ok_or("noDocuments")?;
+        let (bytes, _, _) = build_mod(&game, next)?;
+        if game::running() {
+            return Err("gameRunning".into());
+        }
+        game_mod::install(&bytes, &dir, kind).map_err(|e| e.to_string())?;
+        Ok(next)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -345,7 +384,7 @@ pub async fn check_game(dir: PathBuf, store: State<'_, SetupStore>) -> Result<Ga
 ///
 /// Each step is logged before it starts: one that ends WestPlay (a mod read wrong, 2026-11-06: the companion
 /// closing as Install is pressed) is the last line, with the mods it was reading.
-fn build_mod(game: &Game) -> Result<(Vec<u8>, game_mod::Built, Vec<u64>), String> {
+fn build_mod(game: &Game, protected: bool) -> Result<(Vec<u8>, game_mod::Built, Vec<u64>), String> {
     log!("setup: the mod: reading the game's files");
     let files = GameFiles::install(&game.dir).map_err(|e| e.to_string())?;
     let mods = installed_mod_files(game);
@@ -360,7 +399,8 @@ fn build_mod(game: &Game) -> Result<(Vec<u8>, game_mod::Built, Vec<u64>), String
     let marks = cab_mark::for_tablet(&files, &mods, &mod_trucks, &profiles_mods(game));
     log!("setup: the mod: made");
     let mod_screens = game_mod::ModScreens::read(&mods);
-    let (bytes, built) = game_mod::build(&files, &mod_trucks, &mod_screens, &marks).map_err(|e| e.to_string())?;
+    let (bytes, built) = game_mod::build_with_protection(&files, &mod_trucks, &mod_screens, &marks, protected)
+        .map_err(|e| e.to_string())?;
     log!("setup: the mod: made, {} bytes", bytes.len());
     Ok((bytes, built, apart))
 }
@@ -486,9 +526,15 @@ fn look_at_game_mods(game: &Game, looked: &mut HashMap<PathBuf, ModsStamp>) {
             log!("setup: the game's screens in WestPlay's mod aren't as the game has them (a DLC since, an update)");
         }
         if !mod_screens_current {
-            log!("setup: an installed mod's screen isn't in WestPlay's mod as that mod has it (installed, updated, out)");
+            log!(
+                "setup: an installed mod's screen isn't in WestPlay's mod as that mod has it (installed, updated, out)"
+            );
         }
-        let made = game_mod::build(&files, &mod_trucks, &mod_screens, &marks).map_err(|error| error.to_string());
+        let _guard = MOD_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+        let made = protection_enabled(game.kind).and_then(|protected| {
+            game_mod::build_with_protection(&files, &mod_trucks, &mod_screens, &marks, protected)
+                .map_err(|error| error.to_string())
+        });
         let made = made.and_then(|(bytes, built)| {
             let dir = ours.parent().ok_or("no folder")?;
             game_mod::install(&bytes, dir, game.kind).map_err(|error| error.to_string())?;
@@ -577,7 +623,8 @@ pub async fn install_into_game(
 /// Two copies would stop the game when a screen starts, and the plugin doesn't mount its own while the old one
 /// is there.
 fn install_mod(game: &Game) -> Result<(), String> {
-    let (bytes, built, apart) = build_mod(game)?;
+    let _guard = MOD_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    let (bytes, built, apart) = build_mod(game, protection_enabled(game.kind)?)?;
     if let Some(why) = &built.not_sharp {
         log!("setup: the 7\" Scania screen stays at the game's size: {why}");
     }

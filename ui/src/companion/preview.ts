@@ -326,10 +326,17 @@ let telegram: TelegramSnapshot = {
   settings: { privacy: 'nameAndText', privateChats: true, groups: false, channels: false, bots: false, maxText: 120 },
 }
 
+let protectedVehicle = false
+
 export function answer(command: string, args?: Record<string, unknown>): Promise<unknown> {
   switch (command) {
     case 'setup_state':
       return later(setup, 120)
+    case 'install_bmw':
+      return later(null, 100)
+    case 'collision_protection':
+      if (typeof args?.enabled === 'boolean') protectedVehicle = args.enabled
+      return later(protectedVehicle, 100)
     case 'game_running':
       return later(gameState !== 'off', 80)
     case 'check_game':

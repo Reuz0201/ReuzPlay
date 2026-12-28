@@ -3,7 +3,7 @@ resolver = "3"
 members = ["app", "crates/host", "crates/mapdata", "crates/maps", "crates/plugin", "crates/probe", "crates/setup", "crates/shared", "crates/telegram"]
 
 [workspace.package]
-version = "1.2.1"
+version = "1.3.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
@@ -13,6 +13,9 @@ publish = false
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "warn"
 missing_safety_doc = "warn"
+
+[profile.hot]
+inherits = "release"
 
 [profile.release]
 debug = "line-tables-only"

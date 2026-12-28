@@ -1,0 +1,51 @@
+.fuel-hint {
+  position: absolute;
+  z-index: 3;
+  right: 24px;
+  bottom: 24px;
+  max-width: calc(100% - var(--content-left, 170px) - 48px);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  padding: 24px 28px;
+  border: 1px solid #ffffff38;
+  border-radius: 32px;
+  background: #111820f5;
+  color: #fff;
+  box-shadow: 0 8px 26px #0004;
+  text-align: left;
+  font-family: inherit;
+  font-weight: 550;
+  font-size: 32px;
+  line-height: 1.2;
+  pointer-events: auto;
+}
+.fuel-hint strong {
+  color: #ffcd72;
+  font-size: 39px;
+}
+.fuel-hint p {
+  margin: 8px 0 0;
+}
+.fuel-hint button {
+  font: inherit;
+  border: 0;
+  border-radius: 22px;
+  padding: 18px 22px;
+  color: white;
+  background: #ffffff20;
+}
+.fuel-hint .fuel-add {
+  background: #ffcd72;
+  color: #201807;
+  font-weight: 650;
+}
+.fuel-hint button:active,
+.fuel-hint button:disabled {
+  opacity: 0.65;
+}
+.fuel-mini {
+  padding: 15px 22px;
+  color: #ffcd72;
+}

@@ -14,7 +14,13 @@ export function changeRoute(action: RouteAction, node?: string): Promise<RouteAn
   if (!isInHost()) return Promise.resolve('noAnswer')
   const id = nextId++
   postToHost({ type: 'route', id, action, node })
-  return new Promise((resolve) => waiting.set(id, resolve))
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => receiveRouteAnswer(id, 'noAnswer'), 15000)
+    waiting.set(id, (answer) => {
+      clearTimeout(timer)
+      resolve(answer)
+    })
+  })
 }
 
 /** The host's `routeAnswer`: settles the request it answers. */
@@ -75,7 +81,7 @@ export function askDetours(nodes: string[]): Promise<(number | null)[]> {
   postToHost({ type: 'detours', id, nodes })
   return new Promise((resolve) => {
     detouring.set(id, resolve)
-    setTimeout(() => detouring.get(id)?.(nodes.map(() => null)), 6000)
+    setTimeout(() => receiveDetours(id, nodes.map(() => null)), 6000)
   })
 }
 

@@ -219,23 +219,13 @@ unsafe fn on_game_event(event: u32, info: *const c_void) {
             SCS_TELEMETRY_EVENT_FRAME_END => {
                 crate::d3d::keep_present_hooked();
                 if let Some(bridge) = bridge::get() {
-                    let [x, y, z] = *HEAD_DEFAULT.lock().unwrap_or_else(|e| e.into_inner());
-                    let [cabin_x, cabin_y, cabin_z] = *CABIN.lock().unwrap_or_else(|e| e.into_inner());
+                    let head = *HEAD_DEFAULT.lock().unwrap_or_else(|e| e.into_inner());
+                    let cabin = *CABIN.lock().unwrap_or_else(|e| e.into_inner());
                     let camera = crate::camera::position();
-                    let [camera_x, camera_y, camera_z] = camera.unwrap_or_default();
-                    let published = Telemetry {
-                        head_x: snapshot.head_x + x,
-                        head_y: snapshot.head_y + y,
-                        head_z: snapshot.head_z + z,
-                        camera_known: camera.is_some(),
-                        camera_x,
-                        camera_y,
-                        camera_z,
-                        cabin_x,
-                        cabin_y,
-                        cabin_z,
-                        ..*snapshot
-                    };
+                    #[cfg(feature = "hot-reload")]
+                    let published = crate::hot::publish(*snapshot, head, cabin, camera);
+                    #[cfg(not(feature = "hot-reload"))]
+                    let published = crate::logic::publish(*snapshot, head, cabin, camera);
                     bridge.plugin.telemetry.write(&published);
                 }
                 let (speed, paused) = (snapshot.speed, snapshot.paused);

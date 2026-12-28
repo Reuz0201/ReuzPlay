@@ -437,6 +437,7 @@ export type PageMessage =
   | { type: 'telegramMessages'; chat: string; have: number[] }
   /** The screen's brightness, set in Settings › Appearance: the slider's place, 0 to 1. The host scales the light of
    * the whole frame the game shows with it (crates/host brightness.rs). */
+  | { type: 'roof'; open: boolean }
   | { type: 'brightness'; level: number }
   /** The cab screen's frame rate, chosen in its Settings (Appearance): frames a second sent to the game. */
   | { type: 'frameRate'; fps: 30 | 60 }

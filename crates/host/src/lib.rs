@@ -254,6 +254,7 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
     let bridge = Arc::new(BridgeMapping::open()?);
     let host = &bridge.bridge().host;
+    host.roof_requested.store(0, Ordering::Release);
     host.pid.store(std::process::id(), Ordering::Release);
     startup::mark("host: game bridge open");
 
@@ -978,6 +979,9 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                 Some(PageMessage::CabSound) => cab_wanted = true,
                 Some(PageMessage::TelegramChats { have }) => config.telegram.ask_chats(have),
                 Some(PageMessage::TelegramMessages { chat, have }) => config.telegram.ask_messages(chat, have),
+                Some(PageMessage::Roof { open }) => {
+                    host.roof_requested.store(open as u32, Ordering::Release);
+                }
                 Some(PageMessage::Brightness { level }) => {
                     screen_light = brightness::light(level);
                     if let Some(pipeline) = &pipeline {
@@ -1703,17 +1707,18 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                 _ if speakers::by_parts(truck.id.as_str()) => None,
                 _ => speakers::in_truck(truck.id.as_str()),
             };
+            let music_head = speakers::Head { reversing: telemetry.gear < 0, ..head };
             if let Some(player) = &youtube {
-                let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
+                let _ = player.cab(truck_speakers, music_head, outside, distance, equalizer, spectrum);
             }
             if let Some(player) = &apple_music {
-                let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
+                let _ = player.cab(truck_speakers, music_head, outside, distance, equalizer, spectrum);
             }
             if let Some(player) = &youtube_music {
-                let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
+                let _ = player.cab(truck_speakers, music_head, outside, distance, equalizer, spectrum);
             }
             if let Some(player) = &spotify {
-                let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
+                let _ = player.cab(truck_speakers, music_head, outside, distance, equalizer, spectrum);
             }
             if let Some(browser) = &mut safari {
                 browser.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
@@ -1810,6 +1815,7 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
         std::thread::sleep(Duration::from_millis(1));
     }
 
+    host.roof_requested.store(0, Ordering::Release);
     host.frame_generation.store(0, Ordering::Release);
     host.screen_enabled.store(0, Ordering::Release);
     host.pid.store(0, Ordering::Release);
@@ -2485,6 +2491,7 @@ enum PageMessage {
     /// The screen's brightness, set in the cab's Settings (Appearance): the slider's place, 0 to 1
     /// (`brightness::light`). Posted as the page loads and whenever it changes.
     Brightness { level: f32 },
+    Roof { open: bool },
     /// The screen's frame rate, chosen in the cab's Settings (Appearance): frames a second sent to the game while it
     /// draws the screen, 30 or 60 (`capture::FRAME_RATES`; anything else is the default). Posted as the page loads and
     /// whenever it changes.

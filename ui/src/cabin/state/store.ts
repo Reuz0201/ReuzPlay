@@ -121,6 +121,7 @@ interface CabinState {
   telegramVolume: number
   /** The screen's brightness (Settings › Appearance): the slider's place, 0 to 1, full at 1. The host scales the
    * light of everything on the screen by it (owner 2026-11-11: "real brightness. Not just a black overlay"). */
+  roofYoutube: boolean
   brightness: number
   /** How many frames a second the host sends the game for the cab's screen (Settings › Appearance › Frame Rate):
    * 30 takes less of the game's GPU, 60 is smoother. ReuzPlay: chosen by the player, 30 by default. */
@@ -156,6 +157,7 @@ interface CabinState {
   resetEqualizer(): void
   setTelegramSound(on: boolean): void
   setTelegramVolume(level: number): void
+  setRoofYoutube(on: boolean): void
   setBrightness(level: number): void
   setFrameRate(fps: FrameRate): void
   /** A tablet's choice (0: Tablet 1, the hanging one; 1: Tablet 2, the standing one), in Settings › Screens. */
@@ -182,6 +184,7 @@ type Persisted = Pick<
   | 'reduceTransparency'
   | 'telegramSound'
   | 'telegramVolume'
+  | 'roofYoutube'
   | 'brightness'
   | 'frameRate'
   | 'tablets'
@@ -213,6 +216,7 @@ export const useCabin = create<CabinState>()(
       equalizerCustom: false,
       telegramSound: true,
       telegramVolume: TELEGRAM_VOLUME,
+      roofYoutube: true,
       brightness: 1,
       frameRate: 30,
       tablets: SAME_AS_MAIN,
@@ -247,6 +251,7 @@ export const useCabin = create<CabinState>()(
       },
       setTelegramSound: (telegramSound) => set({ telegramSound }),
       setTelegramVolume: (level) => set({ telegramVolume: Math.max(0, Math.min(1, level)) }),
+      setRoofYoutube: (roofYoutube) => set({ roofYoutube }),
       setBrightness: (level) => set({ brightness: Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 1 }),
       setFrameRate: (frameRate) => set({ frameRate: toFrameRate(frameRate) }),
       setTablet: (tablet, choice) =>
@@ -298,6 +303,7 @@ export const useCabin = create<CabinState>()(
         reduceTransparency: state.reduceTransparency,
         telegramSound: state.telegramSound,
         telegramVolume: state.telegramVolume,
+        roofYoutube: state.roofYoutube,
         brightness: state.brightness,
         frameRate: state.frameRate,
         tablets: state.tablets,
@@ -334,6 +340,7 @@ function sanitize(stored: Partial<Persisted> | undefined): Partial<Persisted> {
   }
   if (typeof stored.albumArt === 'boolean') result.albumArt = stored.albumArt
   if (typeof stored.mapGrows === 'boolean') result.mapGrows = stored.mapGrows
+  if (typeof stored.roofYoutube === 'boolean') result.roofYoutube = stored.roofYoutube
   if (typeof stored.hours24 === 'boolean') result.hours24 = stored.hours24
   if (stored.textSize !== undefined) result.textSize = toTextSize(stored.textSize)
   if (typeof stored.reduceTransparency === 'boolean') result.reduceTransparency = stored.reduceTransparency

@@ -70,7 +70,8 @@ window.westplayCabSound = (media, say) => {
     const set = (param, value) => (atOnce ? param.setValueAtTime(value, currentTime) : param.setTargetAtTime(value, currentTime, 0.05))
     TONE.forEach(([band], i) => set(audio.tone.bands[i].gain, equalizer[band]))
     const lift = Math.max(0, ...TONE.map(([band]) => equalizer[band]))
-    set(audio.tone.trim.gain, 10 ** (-lift / 20))
+    // Duck the output, leaving the player's own volume and mute state untouched.
+    set(audio.tone.trim.gain, (head?.reversing ? 0.25 : 1) * 10 ** (-lift / 20))
   }
   // The music's spectrum, while the cab's Equalizer asks for it (`spectrum(true)`): BARS bars from LOWEST to
   // HIGHEST Hz, spaced by octaves (as the ear hears them), each its loudest bin's loudness (0 to 255), measured
@@ -150,7 +151,7 @@ window.westplayCabSound = (media, say) => {
     const video = media()
     // The sound is the page's own until there are speakers to play it (and a head to hear them), a cab's walls
     // to come through, a tone to give it, or its spectrum to measure.
-    if (!video || (!audio && !(speakers && head) && !outside && flat() && !spectrumWanted)) return
+    if (!video || (!audio && !(speakers && head) && !outside && !head?.reversing && flat() && !spectrumWanted)) return
     if (!audio) {
       audio = { context: new AudioContext(), video: null, source: null, nodes: [], meters: null, muffle: null, wired: undefined }
     }
@@ -286,7 +287,9 @@ window.westplayCabSound = (media, say) => {
       } catch {}
     },
     head(told) {
+      const changedGear = Boolean(head?.reversing) !== Boolean(told?.reversing)
       head = told
+      if (changedGear) setTone(false)
       placeHead()
       try {
         wire()

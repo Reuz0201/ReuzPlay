@@ -741,6 +741,57 @@ fn model(texture_height: u32, origin: Origin) -> Result<Vec<u8>, String> {
         Origin::Top(level) => mount(&pieces[0], low[2] - centre[2], back - centre[2], level)?,
     };
     pieces.push(added);
+    assemble(pieces)
+}
+
+// The BMW's set_dashbrd is at (0, -0.024, -0.838) with an identity rotation.
+// The mirror is at (0.363, 0.116, -0.486). Put the panel just in front of it.
+pub fn roof_tv(texture: &str, rows: u32) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let axes = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+    let mut rail = blocks(
+        &source_piece(BODY)?,
+        &[
+            ([0., 0., 0.], axes, [0.282, 0.012, 0.046]),
+            ([-0.19, -0.017, 0.], axes, [0.024, 0.009, 0.017]),
+            ([0.19, -0.017, 0.], axes, [0.024, 0.009, 0.017]),
+        ],
+        |p| rotate_y(p, 12.),
+    )?;
+    let origin = [0.207, 0.222, 0.426];
+    for v in rail.vertices.chunks_exact_mut(36) {
+        for (i, d) in origin.iter().enumerate() {
+            let f = float(v, i * 4)?;
+            set_float(v, i * 4, f + d);
+        }
+    }
+    let mut glass = source_piece(SCREEN)?;
+    let (low, high) = piece_box(&glass)?;
+    for v in glass.vertices.chunks_exact_mut(36) {
+        let u = (high[0] - float(v, 0)?) / (high[0] - low[0]);
+        let t = (high[1] - float(v, 4)?) / (high[1] - low[1]);
+        let pos = rotate_y([(u - 0.5) * 0.54, -0.018 - t * 0.30375, 0.], 12.);
+        let normal = rotate_y([0., 0., 1.], 12.);
+        for i in 0..3 {
+            set_float(v, i * 4, pos[i] + origin[i]);
+            set_float(v, 12 + i * 4, normal[i]);
+        }
+        set_float(v, 28, u);
+        set_float(v, 32, t * FRAME_HEIGHT as f32 / rows as f32);
+    }
+    set(&mut glass.record, PIECE_MATERIAL * 4, 1);
+    let spot = Spot::new("bmw.m3cs", Slot::DashboardSet);
+    let def =
+        accessory(&spot, "roof_tv").replace("wp_tablet.", "rp_roof.").replace("WestPlay tablet", "ReuzPlay Cinema 24");
+    let mat = screen_material(texture).replace("eut2.dif.lum.rfx", "eut2.dif.lum.a.rfx");
+    Ok(vec![
+        ("def/vehicle/truck/bmw.m3cs/accessory/set_dashbrd/rp_roof.sii".into(), def.into_bytes()),
+        (format!("{DIR}/roof_tv.pmg"), assemble(vec![rail, glass])?),
+        (format!("{DIR}/roof_tv.pmd"), descriptor("roof_tv")?),
+        (format!("{DIR}/roof_tv.mat"), mat.into_bytes()),
+    ])
+}
+
+fn assemble(mut pieces: Vec<Piece>) -> Result<Vec<u8>, String> {
     for piece in &mut pieces {
         set_bounds(piece)?;
     }
@@ -851,7 +902,8 @@ mod tests {
     use westplay_mapdata::files::Mount;
 
     const HEIGHT: u32 = FRAME_HEIGHT + 7;
-    const HANGING_TEXTURE: Screen<'static> = Screen { texture: "/material/ui/westplay/screen_tablet.tobj", height: HEIGHT };
+    const HANGING_TEXTURE: Screen<'static> =
+        Screen { texture: "/material/ui/westplay/screen_tablet.tobj", height: HEIGHT };
     const STANDING: Screen<'static> =
         Screen { texture: "/material/ui/westplay/screen_tablet_2.tobj", height: FRAME_HEIGHT + 10 };
 
@@ -1272,7 +1324,8 @@ mod tests {
         assert_eq!(mod_trucks, hanging(&["daf.xf", "hw.actros_l", "jasper.daf_2021"]));
         // Their vehicles left out where the accessories are written too, whatever list they come in by.
         let given =
-            files(&hanging(&[&first, &second, "daf.xf", "setradt531"]), &BTreeMap::new(), HANGING_TEXTURE, STANDING).unwrap();
+            files(&hanging(&[&first, &second, "daf.xf", "setradt531"]), &BTreeMap::new(), HANGING_TEXTURE, STANDING)
+                .unwrap();
         let written: Vec<&String> =
             given.iter().map(|(path, _)| path).filter(|path| path.starts_with("def/vehicle/truck/")).collect();
         assert_eq!(
@@ -1284,7 +1337,9 @@ mod tests {
         );
         // Built with them: the game's and the mods', each once; read back from the mod's file.
         let files = GameFiles::new(vec![Mount::Folder(game)]);
-        let (bytes, built) = crate::game_mod::build(&files, &mod_trucks, &Default::default(), &crate::cab_mark::Marks::default()).unwrap();
+        let (bytes, built) =
+            crate::game_mod::build(&files, &mod_trucks, &Default::default(), &crate::cab_mark::Marks::default())
+                .unwrap();
         assert!(built.patched.contains(&westplay_shared::TABLET));
         let built_at = root.join("westplay.scs");
         std::fs::write(&built_at, bytes).unwrap();
@@ -1292,4 +1347,14 @@ mod tests {
         assert!(trucks_in_mod(&root.join("none.scs")).is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn bmw_roof_accessory() {
+    let files = roof_tv("/test.tobj", 720).unwrap();
+    let def = std::str::from_utf8(&files[0].1).unwrap();
+    assert!(def.contains("rp_roof.bmw.m3cs.set_dashbrd"), "{def}");
+    assert!(westplay_mapdata::pmg::Pmg::read(&files[1].1).is_some());
+    assert!(std::str::from_utf8(&files[3].1).unwrap().contains("/test.tobj"));
 }

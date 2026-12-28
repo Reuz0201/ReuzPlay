@@ -318,17 +318,37 @@ pub fn active_mods(units: &[Unit]) -> Vec<String> {
 /// (decoding and writing it again would round its numbers). A text one keeps every line but the dropped
 /// entries', the others numbered again and the count said again.
 pub fn without_mods(data: &[u8], drop: impl Fn(&str) -> bool) -> Result<Option<Vec<u8>>, SaveError> {
+    edit_mods(data, &drop, &[])
+}
+
+/// Move these local packages to the highest priorities, in bottom-to-top order.
+pub fn prioritize(data: &[u8], top: &[&str]) -> Result<Option<Vec<u8>>, SaveError> {
+    let before = active_mods(&read(data)?);
+    let matches = |s: &str| top.iter().any(|t| t.split('|').next() == s.split('|').next());
+    let mut desired: Vec<_> = before.iter().filter(|s| !matches(s)).cloned().collect();
+    desired.extend(top.iter().map(|s| s.to_string()));
+    if before == desired {
+        return Ok(None);
+    }
+    let result = edit_mods(data, &matches, top)?.ok_or(SaveError::UnknownFormat)?;
+    if active_mods(&read(&result)?) != desired {
+        return Err(SaveError::UnknownFormat);
+    }
+    Ok(Some(result))
+}
+
+fn edit_mods(data: &[u8], drop: &dyn Fn(&str) -> bool, top: &[&str]) -> Result<Option<Vec<u8>>, SaveError> {
     match data.get(..4) {
-        Some(b"ScsC") => without_mods(&decrypt(data)?, drop),
-        Some(b"BSII") => binary_without_mods(data, &drop),
-        Some(b"SiiN") => Ok(text_without_mods(&String::from_utf8_lossy(data), &drop).map(String::into_bytes)),
+        Some(b"ScsC") => edit_mods(&decrypt(data)?, drop, top),
+        Some(b"BSII") => binary_without_mods(data, drop, top),
+        Some(b"SiiN") => Ok(text_without_mods(&String::from_utf8_lossy(data), drop, top).map(String::into_bytes)),
         _ => Err(SaveError::UnknownFormat),
     }
 }
 
 /// The binary profile's `user_profile` unit's `active_mods`, found by walking the file as [`binary`] does,
 /// and spliced without the dropped entries.
-fn binary_without_mods(data: &[u8], drop: &dyn Fn(&str) -> bool) -> Result<Option<Vec<u8>>, SaveError> {
+fn binary_without_mods(data: &[u8], drop: &dyn Fn(&str) -> bool, top: &[&str]) -> Result<Option<Vec<u8>>, SaveError> {
     let mut r = Reader::new(data);
     r.skip(4)?;
     let version = r.u32()?;
@@ -381,14 +401,18 @@ fn binary_without_mods(data: &[u8], drop: &dyn Fn(&str) -> bool) -> Result<Optio
                         kept.extend_from_slice(&data[entry..r.pos()]);
                     }
                 }
-                if dropped == 0 {
+                if dropped == 0 && top.is_empty() {
                     return Ok(None);
                 }
                 let count = (data[start..start + 4].try_into().map(u32::from_le_bytes).unwrap_or(0)) - dropped;
                 let mut out = Vec::with_capacity(data.len());
                 out.extend_from_slice(&data[..start]);
-                out.extend_from_slice(&count.to_le_bytes());
+                out.extend_from_slice(&(count + top.len() as u32).to_le_bytes());
                 out.extend_from_slice(&kept);
+                for s in top {
+                    out.extend_from_slice(&(s.len() as u32).to_le_bytes());
+                    out.extend_from_slice(s.as_bytes());
+                }
                 out.extend_from_slice(&data[r.pos()..]);
                 return Ok(Some(out));
             }
@@ -399,7 +423,7 @@ fn binary_without_mods(data: &[u8], drop: &dyn Fn(&str) -> bool) -> Result<Optio
 
 /// The text profile without the dropped `active_mods[i]: "…"` lines, the rest numbered again, and its
 /// `active_mods: n` count said again.
-fn text_without_mods(text: &str, drop: &dyn Fn(&str) -> bool) -> Option<String> {
+fn text_without_mods(text: &str, drop: &dyn Fn(&str) -> bool, top: &[&str]) -> Option<String> {
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let entry = |line: &str| -> Option<String> {
         let rest = line.trim_start().strip_prefix("active_mods[")?;
@@ -408,23 +432,28 @@ fn text_without_mods(text: &str, drop: &dyn Fn(&str) -> bool) -> Option<String> 
             .then(|| value.trim().trim_matches('"').to_owned())
     };
     let lines: Vec<&str> = text.split(newline).collect();
-    if !lines.iter().any(|line| entry(line).is_some_and(|value| drop(&value))) {
+    if top.is_empty() && !lines.iter().any(|line| entry(line).is_some_and(|value| drop(&value))) {
         return None;
     }
     let kept_count = lines.iter().filter(|line| entry(line).is_some_and(|value| !drop(&value))).count();
     let mut next = 0;
     let mut out = Vec::with_capacity(lines.len());
     for line in lines {
-        if let Some(value) = entry(line) {
-            if drop(&value) {
-                continue;
-            }
-            let indent = &line[..line.len() - line.trim_start().len()];
-            out.push(format!("{indent}active_mods[{next}]: \"{value}\""));
-            next += 1;
+        if entry(line).is_some() {
+            continue;
         } else if line.trim_start().starts_with("active_mods:") {
             let indent = &line[..line.len() - line.trim_start().len()];
-            out.push(format!("{indent}active_mods: {kept_count}"));
+            out.push(format!("{indent}active_mods: {}", kept_count + top.len()));
+            for line in text.split(newline) {
+                if let Some(value) = entry(line).filter(|v| !drop(v)) {
+                    out.push(format!(r#"{indent}active_mods[{next}]: "{value}""#));
+                    next += 1;
+                }
+            }
+            for value in top {
+                out.push(format!(r#"{indent}active_mods[{next}]: "{value}""#));
+                next += 1;
+            }
         } else {
             out.push(line.to_owned());
         }
@@ -742,6 +771,21 @@ user_profile : _nameless.1 {
         assert_eq!(mods, ["a|Mod A", "b|Mod B"]);
         let save = Path::new("profiles/57/save/autosave/game.sii");
         assert_eq!(profile_of(save), Some(PathBuf::from("profiles/57/profile.sii")));
+    }
+
+    #[test]
+    fn prioritizes_local_packages() {
+        let top = ["car|Car", "fix|Fix"];
+        for bytes in [
+            binary_profile(&["fix|Old", "other|Other"]),
+            encrypted(&binary_profile(&[])),
+            b"SiiNunit\n{\nuser_profile : _nameless.1 {\n active_mods: 1\n active_mods[0]: \"other|Other\"\n}\n}\n"
+                .to_vec(),
+        ] {
+            let out = prioritize(&bytes, &top).unwrap().unwrap();
+            assert!(active_mods(&read(&out).unwrap()).ends_with(&top.map(String::from)));
+            assert_eq!(prioritize(&out, &top).unwrap(), None);
+        }
     }
 
     #[test]

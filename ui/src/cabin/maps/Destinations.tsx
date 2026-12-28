@@ -558,7 +558,7 @@ async function stopAdded(
 }
 
 /** What the game's answer means for the player, when it wasn't done. */
-function answerText(answer: RouteAnswer, text: Strings): string {
+export function answerText(answer: RouteAnswer, text: Strings): string {
   switch (answer) {
     case 'alreadyThere':
       return text.destinations.alreadyThere

@@ -185,6 +185,8 @@ function ListPage() {
 /** ReuzPlay: Screens, what the cab's tablets show (state/regions.ts): Tablet 1 (hanging) and Tablet 2 (on the
  * dashboard), each the main screen's picture or an app of its own. */
 function ScreensPage() {
+  const roof = useCabin((s) => s.roofYoutube)
+  const label = useText().locale.startsWith('ru') ? 'YouTube на потолочном экране BMW' : 'BMW roof screen for YouTube'
   const words = useScreensText()
   const open = useSettings((state) => state.open)
   const tablets = useCabin((state) => state.tablets)
@@ -194,6 +196,7 @@ function ScreensPage() {
       <Group footer={words.footer}>
         <NavRow label={words.tablet1} value={name(tablets[0])} onOpen={() => open('tablet1')} />
         <NavRow label={words.tablet2} value={name(tablets[1])} onOpen={() => open('tablet2')} />
+        <SwitchRow label={label} on={roof} onToggle={useCabin.getState().setRoofYoutube} />
       </Group>
     </Page>
   )
@@ -382,21 +385,12 @@ function AppearancePage() {
       {/* ReuzPlay: how sharply the cab screen is drawn, 1080p or 720p (store.ts resolution). */}
       <Group header={text.settings.resolution} footer={text.settings.resolutionFooter}>
         {RESOLUTIONS.map((lines) => (
-          <CheckRow
-            key={lines}
-            label={`${lines}p`}
-            on={resolution === lines}
-            onPick={() => setResolution(lines)}
-          />
+          <CheckRow key={lines} label={`${lines}p`} on={resolution === lines} onPick={() => setResolution(lines)} />
         ))}
       </Group>
       <Group>
         <NavRow label={text.settings.textSize} onOpen={() => open('textSize')} />
-        <SwitchRow
-          label={text.settings.reduceTransparency}
-          on={reduceTransparency}
-          onToggle={setReduceTransparency}
-        />
+        <SwitchRow label={text.settings.reduceTransparency} on={reduceTransparency} onToggle={setReduceTransparency} />
       </Group>
       {hasBar && (
         <Group footer={text.settings.vehicleBarFooter}>
@@ -473,9 +467,7 @@ function LevelSlider({
   const at = `${level * 100}%`
   return (
     <div className="text-size-row">
-      <span className="brightness-sun">
-        {least}
-      </span>
+      <span className="brightness-sun">{least}</span>
       <div
         ref={track}
         className={held ? 'text-size-track dragging' : 'text-size-track'}
@@ -501,9 +493,7 @@ function LevelSlider({
         <span className="brightness-fill" style={{ width: at }} />
         <span className="text-size-thumb" style={{ left: at }} />
       </div>
-      <span className="brightness-sun">
-        {most}
-      </span>
+      <span className="brightness-sun">{most}</span>
     </div>
   )
 }

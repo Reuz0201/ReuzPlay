@@ -3,6 +3,7 @@
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bmw;
 mod customize;
 mod maps;
 mod setup;
@@ -291,6 +292,8 @@ fn main() {
             key_name,
             setup::setup_state,
             setup::game_running,
+            bmw::install_bmw,
+            setup::collision_protection,
             setup::prepare_maps_again,
             setup::choose_game_folder,
             setup::check_game,

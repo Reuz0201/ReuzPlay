@@ -23,6 +23,7 @@ export const SCREEN_LAYOUT_IDS = [
   'tablet-2',
   // ReuzPlay: the BMW M3 CS mod's wide centre screen.
   'bmw-m3-cs',
+  'bmw-roof',
 ] as const
 
 export type ScreenLayoutId = (typeof SCREEN_LAYOUT_IDS)[number]

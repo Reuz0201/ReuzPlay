@@ -26,3 +26,40 @@ describe("the players' page scripts", () => {
     })
   }
 })
+
+it('ducks music in reverse and restores the current EQ trim', () => {
+  const values: number[] = []
+  class Node {
+    gain = { setValueAtTime: (v: number) => values.push(v), setTargetAtTime: (v: number) => values.push(v) }
+    connect() {
+      return this
+    }
+    disconnect() {}
+  }
+  class Context {
+    currentTime = 0
+    listener = new Proxy({}, { get: () => ({ setTargetAtTime() {}, setValueAtTime() {} }) })
+    createMediaElementSource() {
+      return new Node()
+    }
+  }
+  const page = {
+    westplayCabSound: (_media: () => object) => ({ head: (_v: object) => {}, equalizer: (_v: object) => {} }),
+  }
+  new Function('window', 'AudioContext', 'GainNode', 'BiquadFilterNode', 'AnalyserNode', cabSound)(
+    page,
+    Context,
+    Node,
+    Node,
+    Node,
+  )
+  const media = {}
+  const sound = page.westplayCabSound(() => media)
+  const position = { x: 0, y: 0, z: 0, pitch: 0, heading: 0 }
+  sound.head({ ...position, reversing: true })
+  expect(values.at(-1)).toBe(0.25)
+  sound.equalizer({ bass: 6 })
+  expect(values.at(-1)).toBeCloseTo(0.25 * 10 ** (-6 / 20))
+  sound.head(position)
+  expect(values.at(-1)).toBeCloseTo(10 ** (-6 / 20))
+})
